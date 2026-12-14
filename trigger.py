@@ -6,20 +6,53 @@ Successful signal delivery is NOT proof that a file was saved -- callers
 must treat `request_replay_save()` as "best effort requested", not
 confirmed.
 
-Status: not yet implemented. plan.md §4 step 1 flags the open risk here --
-GPU Screen Recorder on this machine runs under Flatpak (confirmed in
-audiodongles/gpu-screen-recorder-ps-link-audio-fix.md), which sandboxes the
-process under bwrap. Whether SIGUSR1 reaches the real recorder process
-through that sandbox, or whether the existing manual shortcut uses a
-different mechanism (desktop portal global shortcut, D-Bus) that should be
-reused instead, must be verified against the live process tree before any
-of this is implemented -- do not assume the spec's illustrative
-`pkill -USR1 -x gpu-screen-recorder` works as-is.
+Verified against the live process tree and the installed man page on
+2026-12-14 (plan.md §1/§4 step 1):
+
+- Flatpak sandboxing is NOT the blocker the spec worried about -- gsr-ui and
+  the real `gpu-screen-recorder` binary it spawns are ordinary, unsandboxed
+  (PID-namespace-wise) processes on this machine's `ps -ef`.
+- The spec's illustrative `pkill -USR1 -x gpu-screen-recorder` can never
+  match anything: Linux truncates `/proc/<pid>/comm` to 15 bytes, and
+  "gpu-screen-recorder" is 19/20 chars, so `-x` (exact comm match) silently
+  never matches. Confirmed live with `pgrep -x`.
+- The installed man page's own documented command uses `-f` (full cmdline,
+  not comm) instead: `pkill -SIGUSR1 -f "^gpu-screen-recorder"`.
+- `-f` alone is still not safe to use directly: the same binary is invoked
+  transiently for `--info`, `--list-capture-options`, and screenshots
+  (confirmed in audiodongles/gsr_launch.log), all of which also start with
+  `gpu-screen-recorder`. Only the actual replay-buffer invocation carries
+  `-replay-storage` in its arguments -- that's the reliable discriminator
+  used below to resolve a single PID before ever signalling.
+- Native IPC (`-ipc <socket_path>`) exists in the installed version
+  (6.2.3) and would be strictly better (arbitrary-duration saves, reports
+  the saved path), but the bundled GUI never passes `-ipc` when it launches
+  the recorder (no such key anywhere in config_ui) -- not usable against
+  the user's actual setup without a GUI change upstream. Not implemented
+  here; SignalTriggerAdapter is the adapter actually usable today.
+
+Still open (plan.md §4 step 3): end-to-end confirmation that a resolved-PID
+SIGUSR1 actually produces a saved file, and the latency of that -- requires
+a live Instant Replay session to observe (`turn_on_replay_automatically_mode`
+is `turn_on_at_game_launch`, so there's normally no recorder process to
+test against outside an active game).
+
+Also unrelated to this adapter but load-bearing: the configured replay
+buffer (`config_ui` -> `replay.time`) was 15 seconds at verification time,
+which is shorter than most of spec.md §4's desired pre-event windows. No
+trigger mechanism can recover footage the buffer never retained -- that's
+a GSR settings change, not something this adapter can work around.
 """
 from __future__ import annotations
 
+import os
+import signal
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
+
+RECORDER_CMD_PREFIX = "gpu-screen-recorder"
+REPLAY_MODE_MARKER = "-replay-storage"
 
 
 @dataclass(frozen=True)
@@ -37,19 +70,55 @@ class TriggerAdapter(Protocol):
         ...
 
 
-class SignalTriggerAdapter:
-    """SIGUSR1-based adapter, targeting a verified PID only.
+def find_replay_recorder_pid() -> int | None:
+    """Resolve the single PID actually running GSR's replay buffer.
 
-    TODO (plan.md §4 step 1): resolve the Flatpak/signal question first.
-    Must never do a blind `pkill` by name -- resolve and pin a specific,
-    verified PID before signalling.
+    Returns None if no match or more than one match is found -- callers
+    must never signal when the result is ambiguous (spec §8: "target a
+    verified process ID rather than indiscriminately signalling all
+    matching processes").
+    """
+    candidates: list[int] = []
+    for proc_dir in Path("/proc").glob("[0-9]*"):
+        cmdline_path = proc_dir / "cmdline"
+        try:
+            raw = cmdline_path.read_bytes()
+        except (OSError, PermissionError):
+            continue
+        if not raw:
+            continue
+        args = raw.decode(errors="replace").split("\0")
+        if not args or not args[0].endswith(RECORDER_CMD_PREFIX):
+            continue
+        if REPLAY_MODE_MARKER not in args:
+            continue
+        candidates.append(int(proc_dir.name))
+
+    if len(candidates) != 1:
+        return None
+    return candidates[0]
+
+
+class SignalTriggerAdapter:
+    """SIGUSR1-based adapter, targeting a single verified PID only.
+
+    Never does a blind `pkill`/pattern-match signal -- resolves the replay
+    recorder's PID via find_replay_recorder_pid() first, and refuses to act
+    if that resolution is ambiguous (zero or multiple candidates).
     """
 
-    def __init__(self, process_name: str = "gpu-screen-recorder") -> None:
-        self.process_name = process_name
-
     def is_recorder_available(self) -> bool:
-        raise NotImplementedError("see plan.md §4 step 1 -- verify process tree first")
+        return find_replay_recorder_pid() is not None
 
     def request_replay_save(self) -> TriggerResult:
-        raise NotImplementedError("see plan.md §4 step 1 -- verify process tree first")
+        pid = find_replay_recorder_pid()
+        if pid is None:
+            return TriggerResult(requested=False, error="no single verified replay recorder process found")
+        try:
+            os.kill(pid, signal.SIGUSR1)
+        except ProcessLookupError:
+            return TriggerResult(requested=False, error=f"process {pid} exited before signal delivery")
+        except PermissionError:
+            return TriggerResult(requested=False, error=f"not permitted to signal process {pid}")
+        # Signal delivery is not proof a file was saved -- see module docstring.
+        return TriggerResult(requested=True, saved_path=None)

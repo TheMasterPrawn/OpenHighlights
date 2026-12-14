@@ -13,15 +13,72 @@ re-discover them from scratch.
 These close out part of spec.md §18 ("Outstanding decisions") before Phase 1
 even starts:
 
-- **GPU Screen Recorder is installed via Flatpak** (`com.dec05eba.gpu_screen_recorder`),
+- **GPU Screen Recorder is installed via Flatpak** (`com.dec05eba.gpu_screen_recorder`,
+  app version 7.0.1, internal `gpu-screen-recorder` CLI binary version 6.2.3),
   confirmed in `audiodongles/gpu-screen-recorder-ps-link-audio-fix.md`. Config
   lives at `~/.var/app/com.dec05eba.gpu_screen_recorder/config/gpu-screen-recorder/config_ui`.
-  **Risk for spec §8:** Flatpak sandboxes the process under `bwrap`. The
-  `pkill -USR1 -x gpu-screen-recorder` example in the spec assumes a plain
-  process name — this must be verified against the actual process tree
-  (`ps -ef | grep gpu-screen-recorder`) before relying on it; the signal may
-  need to target a different PID or may not cross the sandbox boundary at all.
-  Treat this as the first unknown to resolve, not an assumption.
+
+  **2026-12-14 update — trigger mechanism verified against the live process
+  tree and the installed man page (`plan.md §4 step 1` done, findings below
+  feed directly into `trigger.py`):**
+
+  - **The spec's example command is broken, but not for the reason assumed.**
+    Flatpak sandboxing turned out not to be the problem — `gsr-ui` and the
+    actual `gpu-screen-recorder` binary it spawns are visible as ordinary
+    processes on the host `ps -ef` (no PID-namespace isolation observed).
+    The real bug: **Linux truncates `/proc/<pid>/comm` to 15 bytes**, so
+    `gpu-screen-recorder` (19 chars) is never an exact match — `pgrep -x
+    gpu-screen-recorder` reliably returns nothing and `pgrep` even warns
+    about this. Confirmed live: `pgrep -x gpu-screen-recorder` → no match,
+    `/proc/<pid>/comm` for the real recorder process reads `gsr-global-hotk`
+    / `gsr-game-tracke` for its helper processes (same 15-byte truncation).
+  - **The installed man page gives the actually-correct command**, and it
+    differs from the spec's: `pkill -SIGUSR1 -f "^gpu-screen-recorder"` —
+    note `-f` (match against the full cmdline, not the truncated comm) with
+    a `^`-anchored pattern. Use this form, not `-x`.
+  - **But `-f` matching alone is still unsafe**, confirmed from
+    `audiodongles/gsr_launch.log`: the identical `gpu-screen-recorder`
+    binary is also invoked transiently for `--info`, `--list-capture-options`,
+    and screenshots (`-o ....jpg`) — all of which start with the same
+    `^gpu-screen-recorder` prefix. A blind `pkill -f` during one of those
+    windows would match more than the long-running replay process. The
+    adapter must resolve a specific PID first — filter candidates by cmdline
+    containing `-replay-storage` (only present on the real replay-mode
+    invocation) — then signal that PID directly, never a pattern match alone.
+  - **Native IPC (`-ipc <socket_path>`, preference-order item 1) exists in
+    this exact installed version** — man page confirms a `save-replay`
+    command over a unix socket with an arbitrary `seconds` field and a reply
+    containing the saved file path, which would cleanly satisfy spec §4's
+    per-event-type pre-event durations (15/25/35/45s) instead of being stuck
+    with one fixed buffer. **However it's unusable as currently set up**:
+    `config_ui` has no `ipc` key anywhere — the bundled GUI never passes
+    `-ipc` to the recorder it launches, and there's no GUI setting to turn
+    it on. IPC stays a documented "if a future GUI version exposes it"
+    option, not something to build against now.
+  - **The existing manual shortcut is a global hotkey, not a signal or
+    socket caller directly.** `replay.save_hotkey` etc. are configured in
+    `config_ui`; a separate `gsr-global-hotkeys` process (statically linked,
+    running as **root** — needs raw `/proc/bus/input/devices` access, per
+    its strings output) detects the keypress and reports it to its parent
+    `gsr-ui` process over stdin/stdout, which is presumably what actually
+    signals the recorder. OpenHighlights' own `SignalTriggerAdapter` runs as
+    the normal user and only needs to signal a same-user process — no root
+    required for *that* part.
+  - **Unrelated but load-bearing: the replay buffer is currently configured
+    for only 15 seconds** (`config_ui` → `replay.time = 15`, matching
+    `-r 15` in the historical launch log). Spec §4's desired pre-event
+    windows for everything except plain Elimination/Defeat (25s/35s/45s/45s)
+    exceed this. **This is a GSR settings change the user needs to make
+    (increase Replay → Buffer time to ≥45s), independent of and prior to
+    any trigger-adapter work** — no signal or IPC call can save footage the
+    buffer never retained.
+  - **Still open, needs a live recorder process to finish verifying:**
+    end-to-end confirmation that `pkill -SIGUSR1` at a resolved PID actually
+    produces a saved file and measuring the latency. `turn_on_replay_automatically_mode`
+    is set to `turn_on_at_game_launch`, so no `gpu-screen-recorder` process
+    was running outside an active game at verification time — this last
+    step needs Instant Replay active (e.g. mid-game, or toggled manually)
+    to observe.
 - **Desktop is X11 / Cinnamon, not Wayland** (confirmed by the misleading
   "Desktop portal capture failed" message in the audiodongles doc, which
   only fires on Wayland-style portal paths and was a red herring there).
@@ -117,16 +174,29 @@ since an unusable trigger adapter invalidates everything downstream.
 0. **Bootstrap the environment first** using `scripts/setup.sh` (see §10) —
    OCR-based detection needs EasyOCR/torch installed and working before step
    6 below can be tested at all, so this isn't deferrable to Phase 3.
-1. **Resolve the Flatpak/signal question.** Inspect the live process tree
-   while GSR's replay buffer is running; determine whether `SIGUSR1` reaches
-   the real recorder process through the Flatpak sandbox, or whether the
-   existing manual shortcut uses a different mechanism (desktop portal
-   global shortcut, D-Bus) that should be reused instead. Do this against a
-   single verified PID, never a blind `pkill` pattern.
-2. Confirm installed GSR version and replay-buffer duration from
-   `config_ui` (same file `audiodongles` already located).
+1. ~~Resolve the Flatpak/signal question.~~ **Done 2026-12-14 — see §1.**
+   Verified against the live process tree and the installed man page:
+   Flatpak sandboxing was never the actual blocker (processes are visible
+   on the host); the spec's `pkill -x` example fails purely from Linux's
+   15-byte `comm` truncation. The man-page-documented command is
+   `pkill -SIGUSR1 -f "^gpu-screen-recorder"`, but even that must resolve a
+   specific PID first (filter by `-replay-storage` in the cmdline) before
+   signalling, since the same binary runs transiently for `--info`,
+   `--list-capture-options`, and screenshots. Native IPC exists in this
+   version but the bundled GUI never passes `-ipc`, so it's not usable yet.
+   Implement `trigger.py`'s `SignalTriggerAdapter` against this now —
+   resolve PID via cmdline filter, signal with `-f`, never blind `-x`.
+2. ~~Confirm installed GSR version and replay-buffer duration~~ **Done
+   2026-12-14** — CLI binary 6.2.3, app 7.0.1, `replay.time = 15` (seconds).
+   **Action required before anything else works**: ask the user to raise
+   Replay → Buffer time to ≥45s in the GSR GUI — the buffer itself doesn't
+   hold enough history for double/triple elimination or Victory Royale at
+   its current 15s setting, independent of how saving is triggered.
 3. Validate a manual external trigger alongside the existing shortcut —
-   confirm both still work and don't conflict.
+   confirm both still work and don't conflict. **Still needs a live
+   recorder process** (Instant Replay currently only auto-starts
+   `at_game_launch`, so this requires testing during/after an actual game
+   session, or toggling Instant Replay on manually in the GSR GUI).
 4. Implement `capture.py`: X11 desktop/window frame grab first (PipeWire path
    stubbed behind the same interface, not implemented yet).
 5. Port the `banner_upper_center` region from `clipmaker`'s Fortnite profile

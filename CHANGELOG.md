@@ -5,6 +5,19 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- `trigger.py`: implemented `SignalTriggerAdapter` for real, no longer a
+  stub, after verifying the recorder trigger mechanism against the live
+  process tree and the installed GSR man page. Key findings: the spec's
+  `pkill -x gpu-screen-recorder` example can never match (15-byte `comm`
+  truncation); the correct approach resolves a single PID via cmdline
+  (`-replay-storage` marker) before signalling, never a blind pattern
+  match; native IPC exists in the installed version but the bundled GUI
+  never enables it. `plan.md` §1/§4 updated with full details, including
+  that the configured replay buffer is currently only 15s — shorter than
+  most of `spec.md` §4's desired pre-event windows, a GSR settings change
+  needed independent of the trigger mechanism itself.
+
 ### Added
 - Repository scaffold per `plan.md` §3/§10/§11: top-level pipeline modules
   (`main.py`, `capture.py`, `detector.py`, `events.py`, `trigger.py`,
