@@ -1,0 +1,109 @@
+{
+  "game": "fortnite",
+  "sample_fps": 5,
+  "regions": [
+    {
+      "name": "banner_lower_center",
+      "box_pct": {"x0": 0.26, "y0": 0.62, "x1": 0.74, "y1": 0.82},
+      "upscale": 2.0,
+      "preprocess": ["grayscale", "clahe"],
+      "_source": "ported from clipmaker/profiles/fortnite.json -- validated against real recorded footage on this machine's HUD scale"
+    },
+    {
+      "name": "banner_upper_center",
+      "box_pct": {"x0": 0.20, "y0": 0.06, "x1": 0.80, "y1": 0.32},
+      "upscale": 1.5,
+      "preprocess": ["grayscale"],
+      "_source": "ported from clipmaker/profiles/fortnite.json"
+    },
+    {
+      "name": "killfeed",
+      "box_pct": {"x0": 0.02, "y0": 0.46, "x1": 0.40, "y1": 0.64},
+      "upscale": 2.0,
+      "preprocess": ["grayscale"],
+      "role": "secondary",
+      "_source": "ported from clipmaker/profiles/fortnite.json; metadata only, never a trigger (see plan.md known limitations)"
+    }
+  ],
+  "events": [
+    {
+      "id": "elimination",
+      "label": "Elimination",
+      "enabled": true,
+      "keywords_any": ["ELIMINATION", "ELIMINATED"],
+      "regions": ["banner_lower_center"],
+      "templates": [],
+      "confidence_threshold": 0.90,
+      "pre_event_seconds": 15,
+      "post_event_seconds": 5,
+      "priority": 10
+    },
+    {
+      "id": "double_elimination",
+      "label": "Double Elimination",
+      "enabled": true,
+      "keywords_any": ["DOUBLE ELIM"],
+      "regions": ["banner_lower_center"],
+      "templates": [],
+      "confidence_threshold": 0.90,
+      "pre_event_seconds": 25,
+      "post_event_seconds": 5,
+      "priority": 20
+    },
+    {
+      "id": "triple_elimination",
+      "label": "Triple Elimination",
+      "enabled": true,
+      "keywords_any": ["TRIPLE ELIM"],
+      "regions": ["banner_lower_center"],
+      "templates": [],
+      "confidence_threshold": 0.90,
+      "pre_event_seconds": 35,
+      "post_event_seconds": 5,
+      "priority": 30
+    },
+    {
+      "id": "victory_royale",
+      "label": "Victory Royale",
+      "enabled": true,
+      "keywords_any": ["VICTORY ROYALE", "VICTORY"],
+      "regions": ["banner_upper_center"],
+      "templates": [],
+      "confidence_threshold": 0.95,
+      "pre_event_seconds": 45,
+      "post_event_seconds": 10,
+      "priority": 100,
+      "game_mode": "standard"
+    },
+    {
+      "id": "reload_victory",
+      "label": "Reload Victory",
+      "enabled": true,
+      "keywords_any": ["VICTORY ROYALE", "VICTORY"],
+      "regions": ["banner_upper_center"],
+      "templates": [],
+      "confidence_threshold": 0.95,
+      "pre_event_seconds": 45,
+      "post_event_seconds": 10,
+      "priority": 100,
+      "game_mode": "reload",
+      "_note": "Identical banner to victory_royale -- not distinguishable from this region alone. See plan.md known limitation; accepted for MVP, revisit in Phase 2."
+    },
+    {
+      "id": "defeat",
+      "label": "Player death / defeat",
+      "enabled": true,
+      "keywords_any": ["ELIMINATED YOU", "YOU WERE ELIMINATED"],
+      "regions": ["banner_upper_center"],
+      "templates": [],
+      "confidence_threshold": 0.90,
+      "pre_event_seconds": 15,
+      "post_event_seconds": 5,
+      "priority": 5
+    }
+  ],
+  "grouping": {
+    "max_gap_seconds": 1.2,
+    "cooldown_seconds": 2.0
+  }
+}

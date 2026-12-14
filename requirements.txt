@@ -1,0 +1,7 @@
+opencv-python
+numpy
+easyocr
+pytest
+
+# Added when the Phase 3 diagnostics/tray UI is implemented (plan.md §11):
+# PySide6

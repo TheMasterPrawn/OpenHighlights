@@ -9,11 +9,11 @@ Initial target: Fortnite, on AMD and NVIDIA GPUs.
 
 ## Status
 
-Pre-implementation. See [`spec.md`](spec.md) for the full application spec
-and [`plan.md`](plan.md) for the phased development plan, including lessons
-ported from the sibling `clipmaker`, `gsrsetup`, and `audiodongles` projects
-(proven OCR-based event detection, GPU setup scripts, and GPU Screen Recorder
-integration quirks).
+Repository scaffold only — pipeline modules are documented stubs, not a
+working pipeline yet. See [`spec.md`](spec.md) for the full application spec,
+[`plan.md`](plan.md) for the phased development plan (including lessons
+ported from the sibling `clipmaker`, `gsrsetup`, and `audiodongles` projects),
+and [`CHANGELOG.md`](CHANGELOG.md) for a running history of changes.
 
 ## Design
 
@@ -28,9 +28,15 @@ integration quirks).
 
 ## Setup
 
-Not yet implemented — planned as a vendor-detecting `scripts/setup.sh` that
-dispatches to an AMD (ROCm) or NVIDIA (CUDA) path depending on the installed
-GPU, per [`plan.md`](plan.md) §10.
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+./scripts/setup.sh   # optional: detects AMD/NVIDIA and installs a GPU-accelerated torch build
+```
+
+`scripts/setup.sh` detects the installed GPU via `lspci` and dispatches to
+`scripts/setup_rocm.sh` (AMD) or `scripts/setup_cuda.sh` (NVIDIA); CPU-only
+OCR works without it. See [`plan.md`](plan.md) §10 for details.
 
 ## Licence
 

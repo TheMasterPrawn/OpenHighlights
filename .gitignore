@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+
+# Gameplay recordings and screenshots used as test fixtures -- large
+# binaries, not source. Keep these local only.
+*.mp4
+*.mkv
+tests/recordings/*
+tests/screenshots/*
+!tests/recordings/.gitkeep
+!tests/screenshots/.gitkeep
