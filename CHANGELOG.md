@@ -5,6 +5,16 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Verified
+- `trigger.py`'s `SignalTriggerAdapter` end-to-end, live, during a real
+  Fortnite Blitz match: PID resolution found exactly one candidate, the
+  `SIGUSR1` signal was delivered in 13ms, and a valid 46.5s clip
+  (h264 2560×1440 + opus stereo) appeared in `~/Videos/Fortnite/` within
+  seconds. Buffer was set to 45s (user's choice, short of the ≥55s needed
+  for Victory Royale/Reload Victory but fine for everything else). Still
+  open: whether the existing manual save hotkey still works without
+  conflict after our signal fires.
+
 ### Changed
 - `trigger.py`: implemented `SignalTriggerAdapter` for real, no longer a
   stub, after verifying the recorder trigger mechanism against the live

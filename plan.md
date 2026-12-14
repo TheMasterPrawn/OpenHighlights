@@ -85,13 +85,20 @@ even starts:
     `ffmpeg -sseof -20 -i replay.mp4 -c copy clip.mp4` for a lossless
     last-20s trim). Not required for this round of testing, which is only
     checking that the resolved-PID signal path produces a file at all.
-  - **Still open, needs a live recorder process to finish verifying:**
-    end-to-end confirmation that `pkill -SIGUSR1` at a resolved PID actually
-    produces a saved file and measuring the latency. `turn_on_replay_automatically_mode`
-    is set to `turn_on_at_game_launch`, so no `gpu-screen-recorder` process
-    was running outside an active game at verification time — this last
-    step needs Instant Replay active (e.g. mid-game, or toggled manually)
-    to observe.
+  - **Done 2026-12-14, live end-to-end test during a real Fortnite Blitz
+    match.** User set the buffer to 45s (not the recommended ≥55s — still
+    short for Victory Royale/Reload Victory's 55s total, fine for every
+    other event). `trigger.py`'s `find_replay_recorder_pid()` resolved
+    exactly one candidate PID from the live process tree with no
+    ambiguity; `SignalTriggerAdapter.request_replay_save()` delivered
+    `SIGUSR1` in 13ms; a new file appeared in `~/Videos/Fortnite/` within
+    seconds — valid h264 2560×1440 + opus stereo, `ffprobe`-confirmed
+    duration 46.5s (close to the 45s buffer setting, slightly over from
+    encoder pipeline flush). `saved_path` in the result was `None` as
+    expected (only IPC reports a path). **`trigger.py` is now verified
+    working, not just implemented.** Still unconfirmed: whether the
+    existing manual save hotkey still works without conflict after our
+    signal — check this on the next live session.
 - **Desktop is X11 / Cinnamon, not Wayland** (confirmed by the misleading
   "Desktop portal capture failed" message in the audiodongles doc, which
   only fires on Wayland-style portal paths and was a red herring there).
@@ -208,11 +215,12 @@ since an unusable trigger adapter invalidates everything downstream.
    ~60s long until a post-save trim step exists (Phase 3) — `SIGUSR1`
    saves the whole buffer, there's no way to ask for just the last 15-20s
    without IPC.
-3. Validate a manual external trigger alongside the existing shortcut —
-   confirm both still work and don't conflict. **Still needs a live
-   recorder process** (Instant Replay currently only auto-starts
-   `at_game_launch`, so this requires testing during/after an actual game
-   session, or toggling Instant Replay on manually in the GSR GUI).
+3. Validate a manual external trigger alongside the existing shortcut.
+   **Half done 2026-12-14** — the external trigger side is confirmed live
+   (see §1): `SignalTriggerAdapter` produced a real saved file during an
+   actual Fortnite Blitz match. **Still open:** confirm the existing manual
+   save hotkey still works without conflict after our signal has fired —
+   check this on the next live session.
 4. Implement `capture.py`: X11 desktop/window frame grab first (PipeWire path
    stubbed behind the same interface, not implemented yet).
 5. Port the `banner_upper_center` region from `clipmaker`'s Fortnite profile
