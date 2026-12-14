@@ -31,23 +31,24 @@ Verified against the live process tree and the installed man page on
   the user's actual setup without a GUI change upstream. Not implemented
   here; SignalTriggerAdapter is the adapter actually usable today.
 
-Still open (plan.md §4 step 3): end-to-end confirmation that a resolved-PID
-SIGUSR1 actually produces a saved file, and the latency of that -- requires
-a live Instant Replay session to observe (`turn_on_replay_automatically_mode`
-is `turn_on_at_game_launch`, so there's normally no recorder process to
-test against outside an active game).
+Confirmed live 2026-12-14 during an actual Fortnite Blitz match: PID
+resolution found exactly one candidate, SIGUSR1 delivered in 13ms, and a
+valid ~46.5s clip appeared in ~/Videos/Fortnite/ within seconds (buffer
+was 45s at the time). The user has since confirmed the existing manual
+save hotkey still works fine alongside this signal path -- no conflict.
 
 Also unrelated to this adapter but load-bearing: the configured replay
-buffer (`config_ui` -> `replay.time`) was 15 seconds at verification time.
-The buffer must cover each event's full pre+post window (post-event
-seconds are captured by delaying the save call, not by the recorder
-continuing past it), so the real minimum is spec.md §4's largest total,
-55s (Victory Royale/Reload Victory), not just the largest pre-event value.
-No trigger mechanism can recover footage the buffer never retained --
-that's a GSR settings change, not something this adapter can work around.
-Also note: without IPC, SIGUSR1 always saves the *entire* buffer as one
-file -- a precise "last 15-20 seconds" clip needs a post-save trim step
-(clip_manager.py, Phase 3), not a shorter buffer.
+buffer (`config_ui` -> `replay.time`) was 15 seconds at initial
+verification, then raised to 60s by the user (2026-12-14), meeting
+spec.md §4's largest total-window requirement (55s, Victory
+Royale/Reload Victory: post-event seconds are captured by delaying the
+save call, not by the recorder continuing past it, so the buffer must
+cover pre+post, not just pre). No trigger mechanism can recover footage
+the buffer never retained -- that's a GSR settings change, not something
+this adapter can work around. Also note: without IPC, SIGUSR1 always
+saves the *entire* buffer as one file -- a precise "last 15-20 seconds"
+clip needs a post-save trim step (clip_manager.py, Phase 3), not a
+shorter buffer.
 """
 from __future__ import annotations
 

@@ -10,10 +10,12 @@ follows [Keep a Changelog](https://keepachangelog.com/).
   Fortnite Blitz match: PID resolution found exactly one candidate, the
   `SIGUSR1` signal was delivered in 13ms, and a valid 46.5s clip
   (h264 2560×1440 + opus stereo) appeared in `~/Videos/Fortnite/` within
-  seconds. Buffer was set to 45s (user's choice, short of the ≥55s needed
-  for Victory Royale/Reload Victory but fine for everything else). Still
-  open: whether the existing manual save hotkey still works without
-  conflict after our signal fires.
+  seconds.
+- User raised the GSR replay buffer from 45s to 60s, meeting the ≥55s
+  target needed for Victory Royale/Reload Victory's full pre+post window.
+- User confirmed the existing manual save hotkey still works fine
+  alongside our signal path — no conflict. **Phase 1 steps 1-3 (recorder
+  trigger mechanism) are now fully verified, closing out this item.**
 
 ### Changed
 - `trigger.py`: implemented `SignalTriggerAdapter` for real, no longer a

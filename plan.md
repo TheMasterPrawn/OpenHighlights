@@ -86,19 +86,18 @@ even starts:
     last-20s trim). Not required for this round of testing, which is only
     checking that the resolved-PID signal path produces a file at all.
   - **Done 2026-12-14, live end-to-end test during a real Fortnite Blitz
-    match.** User set the buffer to 45s (not the recommended ≥55s — still
-    short for Victory Royale/Reload Victory's 55s total, fine for every
-    other event). `trigger.py`'s `find_replay_recorder_pid()` resolved
-    exactly one candidate PID from the live process tree with no
-    ambiguity; `SignalTriggerAdapter.request_replay_save()` delivered
-    `SIGUSR1` in 13ms; a new file appeared in `~/Videos/Fortnite/` within
-    seconds — valid h264 2560×1440 + opus stereo, `ffprobe`-confirmed
-    duration 46.5s (close to the 45s buffer setting, slightly over from
+    match.** `trigger.py`'s `find_replay_recorder_pid()` resolved exactly
+    one candidate PID from the live process tree with no ambiguity;
+    `SignalTriggerAdapter.request_replay_save()` delivered `SIGUSR1` in
+    13ms; a new file appeared in `~/Videos/Fortnite/` within seconds —
+    valid h264 2560×1440 + opus stereo, `ffprobe`-confirmed duration 46.5s
+    against the buffer setting at the time (45s; slightly over from
     encoder pipeline flush). `saved_path` in the result was `None` as
     expected (only IPC reports a path). **`trigger.py` is now verified
-    working, not just implemented.** Still unconfirmed: whether the
-    existing manual save hotkey still works without conflict after our
-    signal — check this on the next live session.
+    working, not just implemented.** User has since raised the buffer to
+    60s (≥55s target met) and confirmed the existing manual save hotkey
+    still works fine alongside our signal path — **both open items from
+    this section are now closed.**
 - **Desktop is X11 / Cinnamon, not Wayland** (confirmed by the misleading
   "Desktop portal capture failed" message in the audiodongles doc, which
   only fires on Wayland-style portal paths and was a red herring there).
@@ -207,20 +206,17 @@ since an unusable trigger adapter invalidates everything downstream.
    Implement `trigger.py`'s `SignalTriggerAdapter` against this now —
    resolve PID via cmdline filter, signal with `-f`, never blind `-x`.
 2. ~~Confirm installed GSR version and replay-buffer duration~~ **Done
-   2026-12-14** — CLI binary 6.2.3, app 7.0.1, `replay.time = 15` (seconds).
-   **Action required before anything else works**: raise Replay → Buffer
-   time to ≥55s (e.g. 60s) in the GSR GUI — the buffer needs to cover each
-   event's full pre+post window, not just pre, and 55s (Victory
-   Royale/Reload Victory) is the largest. Saved clips will all come out
+   2026-12-14** — CLI binary 6.2.3, app 7.0.1, `replay.time` was 15s,
+   confirmed live at 45s during testing, and **raised to 60s by the user
+   on 2026-12-14** — the ≥55s target is now met. Saved clips come out
    ~60s long until a post-save trim step exists (Phase 3) — `SIGUSR1`
    saves the whole buffer, there's no way to ask for just the last 15-20s
    without IPC.
-3. Validate a manual external trigger alongside the existing shortcut.
-   **Half done 2026-12-14** — the external trigger side is confirmed live
-   (see §1): `SignalTriggerAdapter` produced a real saved file during an
-   actual Fortnite Blitz match. **Still open:** confirm the existing manual
-   save hotkey still works without conflict after our signal has fired —
-   check this on the next live session.
+3. ~~Validate a manual external trigger alongside the existing shortcut~~
+   **Done 2026-12-14** — `SignalTriggerAdapter` produced a real saved file
+   during an actual Fortnite Blitz match (see §1), and the user confirmed
+   the existing manual save hotkey still works fine after our signal path
+   has fired. No conflict observed.
 4. Implement `capture.py`: X11 desktop/window frame grab first (PipeWire path
    stubbed behind the same interface, not implemented yet).
 5. Port the `banner_upper_center` region from `clipmaker`'s Fortnite profile
