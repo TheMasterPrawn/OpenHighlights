@@ -217,15 +217,29 @@ since an unusable trigger adapter invalidates everything downstream.
    during an actual Fortnite Blitz match (see §1), and the user confirmed
    the existing manual save hotkey still works fine after our signal path
    has fired. No conflict observed.
-4. Implement `capture.py`: X11 desktop/window frame grab first (PipeWire path
-   stubbed behind the same interface, not implemented yet).
-5. Port the `banner_upper_center` region from `clipmaker`'s Fortnite profile
-   and reuse it for the Victory Royale ROI.
+4. ~~Implement `capture.py`: X11 desktop/window frame grab~~ **Done
+   2026-12-14** — `X11FrameSource` built on `mss`, live-tested during an
+   actual Fortnite Blitz match: correct 2560×1440 resolution (matches
+   GSR's `-w DisplayPort-0`), exact 5 FPS pacing (0.2s inter-frame
+   intervals), BGR `numpy` arrays ready for OpenCV/EasyOCR. Bonus
+   confirmation: the captured frame's ambient killfeed sits at roughly
+   y≈0.44-0.48 of frame height, closely matching the ported `killfeed`
+   region's `y0:0.46` — early signal the ported geometry is in the right
+   neighborhood. PipeWire path remains a Phase 4 stub, as planned.
+5. **Testing-order change (user's call, 2026-12-14): eliminations before
+   Victory Royale.** Blitz mode produces many eliminations per short
+   match, versus one Victory Royale per full match — de-risk the OCR
+   pipeline against `banner_lower_center` (the player's own elimination
+   banner) first, then validate `banner_upper_center` (Victory Royale)
+   and Reload Victory separately once the pipeline is proven. Spec §17's
+   MVP still formally targets Victory Royale; this only changes build/test
+   order, not the MVP definition.
 6. Implement detection-only mode (log + confidence score, no trigger) using
-   OCR keyword matching on that region (reuse `clipmaker.ocr` approach/deps —
-   `easyocr`/`opencv-python` — rather than building template matching first).
-7. Wire a confirmed Victory Royale detection to a real replay-save request
-   through the Phase 1.1 trigger mechanism.
+   OCR keyword matching, starting on `banner_lower_center`/elimination
+   (reuse `clipmaker.ocr`'s EasyOCR approach rather than building template
+   matching first), then extend to `banner_upper_center`/Victory Royale.
+7. Wire a confirmed detection to a real replay-save request through the
+   already-verified trigger mechanism (§1/§4 steps 1-3).
 8. Add debounce so a persistent banner only triggers once.
 9. Confirm an actual output file appears from GSR, and benchmark CPU/latency
    against spec §14's targets (<3% FPS hit, <500 ms recognition latency,

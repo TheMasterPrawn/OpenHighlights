@@ -1,6 +1,7 @@
 opencv-python
 numpy
 easyocr
+mss
 pytest
 
 # Added when the Phase 3 diagnostics/tray UI is implemented (plan.md §11):

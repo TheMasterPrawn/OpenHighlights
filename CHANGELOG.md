@@ -6,6 +6,10 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Verified
+- `capture.py`'s `X11FrameSource` (built on `mss`) live, during an actual
+  Fortnite Blitz match: correct 2560×1440 resolution, exact 5 FPS pacing,
+  valid BGR frames. Captured frame's killfeed position roughly matches the
+  ported `killfeed` region's geometry.
 - `trigger.py`'s `SignalTriggerAdapter` end-to-end, live, during a real
   Fortnite Blitz match: PID resolution found exactly one candidate, the
   `SIGUSR1` signal was delivered in 13ms, and a valid 46.5s clip
