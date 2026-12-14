@@ -66,12 +66,25 @@ even starts:
     required for *that* part.
   - **Unrelated but load-bearing: the replay buffer is currently configured
     for only 15 seconds** (`config_ui` → `replay.time = 15`, matching
-    `-r 15` in the historical launch log). Spec §4's desired pre-event
-    windows for everything except plain Elimination/Defeat (25s/35s/45s/45s)
-    exceed this. **This is a GSR settings change the user needs to make
-    (increase Replay → Buffer time to ≥45s), independent of and prior to
-    any trigger-adapter work** — no signal or IPC call can save footage the
-    buffer never retained.
+    `-r 15` in the historical launch log). The buffer needs to cover each
+    event's *full* desired window (pre + post, not just pre) since the
+    post-event seconds are captured by delaying the save call, not by the
+    recorder continuing past it — so the real minimum is spec §4's largest
+    **total**, 55s (Victory Royale/Reload Victory: 45 pre + 10 post), not
+    45s. **This is a GSR settings change the user needs to make
+    (increase Replay → Buffer time to ≥55s, e.g. 60s), independent of and
+    prior to any trigger-adapter work** — no signal or IPC call can save
+    footage the buffer never retained.
+  - **This also answers "can I get a 15-20s clip out of a 60s buffer?":
+    not directly.** Without IPC (unusable here, see above), `SIGUSR1`
+    always saves the *entire* configured buffer as one file — there's no
+    way to ask the recorder itself for only the last 15-20 seconds except
+    via the fixed `SIGRTMIN+1`/`+2` presets (exactly 10s / 30s, not
+    15-20s). Getting a precise 15-20s elimination clip out of a 60s buffer
+    needs a trim step after saving (`clip_manager.py`, Phase 3 — e.g.
+    `ffmpeg -sseof -20 -i replay.mp4 -c copy clip.mp4` for a lossless
+    last-20s trim). Not required for this round of testing, which is only
+    checking that the resolved-PID signal path produces a file at all.
   - **Still open, needs a live recorder process to finish verifying:**
     end-to-end confirmation that `pkill -SIGUSR1` at a resolved PID actually
     produces a saved file and measuring the latency. `turn_on_replay_automatically_mode`
@@ -188,10 +201,13 @@ since an unusable trigger adapter invalidates everything downstream.
    resolve PID via cmdline filter, signal with `-f`, never blind `-x`.
 2. ~~Confirm installed GSR version and replay-buffer duration~~ **Done
    2026-12-14** — CLI binary 6.2.3, app 7.0.1, `replay.time = 15` (seconds).
-   **Action required before anything else works**: ask the user to raise
-   Replay → Buffer time to ≥45s in the GSR GUI — the buffer itself doesn't
-   hold enough history for double/triple elimination or Victory Royale at
-   its current 15s setting, independent of how saving is triggered.
+   **Action required before anything else works**: raise Replay → Buffer
+   time to ≥55s (e.g. 60s) in the GSR GUI — the buffer needs to cover each
+   event's full pre+post window, not just pre, and 55s (Victory
+   Royale/Reload Victory) is the largest. Saved clips will all come out
+   ~60s long until a post-save trim step exists (Phase 3) — `SIGUSR1`
+   saves the whole buffer, there's no way to ask for just the last 15-20s
+   without IPC.
 3. Validate a manual external trigger alongside the existing shortcut —
    confirm both still work and don't conflict. **Still needs a live
    recorder process** (Instant Replay currently only auto-starts

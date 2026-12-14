@@ -38,10 +38,16 @@ is `turn_on_at_game_launch`, so there's normally no recorder process to
 test against outside an active game).
 
 Also unrelated to this adapter but load-bearing: the configured replay
-buffer (`config_ui` -> `replay.time`) was 15 seconds at verification time,
-which is shorter than most of spec.md §4's desired pre-event windows. No
-trigger mechanism can recover footage the buffer never retained -- that's
-a GSR settings change, not something this adapter can work around.
+buffer (`config_ui` -> `replay.time`) was 15 seconds at verification time.
+The buffer must cover each event's full pre+post window (post-event
+seconds are captured by delaying the save call, not by the recorder
+continuing past it), so the real minimum is spec.md §4's largest total,
+55s (Victory Royale/Reload Victory), not just the largest pre-event value.
+No trigger mechanism can recover footage the buffer never retained --
+that's a GSR settings change, not something this adapter can work around.
+Also note: without IPC, SIGUSR1 always saves the *entire* buffer as one
+file -- a precise "last 15-20 seconds" clip needs a post-save trim step
+(clip_manager.py, Phase 3), not a shorter buffer.
 """
 from __future__ import annotations
 
