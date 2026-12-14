@@ -10,6 +10,15 @@ follows [Keep a Changelog](https://keepachangelog.com/).
   Fortnite Blitz match: correct 2560×1440 resolution, exact 5 FPS pacing,
   valid BGR frames. Captured frame's killfeed position roughly matches the
   ported `killfeed` region's geometry.
+- Live-captured the full-screen defeat/placement summary ("YOU PLACED #6"
+  / "ELIMINATED BY \<name\>") during the same session. The original
+  `defeat` event's region (`banner_upper_center`) and keywords
+  (`"ELIMINATED YOU"`/`"YOU WERE ELIMINATED"`) didn't match this layout at
+  all — corrected `profiles/fortnite/profile.json` with a new
+  `defeat_summary` region measured from the real frame and the actual
+  `"ELIMINATED BY"` keyword. Two in-match elimination (kill) banners were
+  *not* captured — they occurred before the capture buffer was started —
+  so `banner_lower_center`'s elimination keywords/region remain unverified.
 - `trigger.py`'s `SignalTriggerAdapter` end-to-end, live, during a real
   Fortnite Blitz match: PID resolution found exactly one candidate, the
   `SIGUSR1` signal was delivered in 13ms, and a valid 46.5s clip

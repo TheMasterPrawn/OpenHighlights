@@ -22,7 +22,14 @@
       "upscale": 2.0,
       "preprocess": ["grayscale"],
       "role": "secondary",
-      "_source": "ported from clipmaker/profiles/fortnite.json; metadata only, never a trigger (see plan.md known limitations)"
+      "_source": "ported from clipmaker/profiles/fortnite.json; metadata only, never a trigger (see plan.md known limitations). Live-captured frame on 2026-12-14 showed killfeed text at y~0.44-0.48, closely matching this region."
+    },
+    {
+      "name": "defeat_summary",
+      "box_pct": {"x0": 0.08, "y0": 0.78, "x1": 0.50, "y1": 0.95},
+      "upscale": 2.0,
+      "preprocess": ["grayscale", "clahe"],
+      "_source": "measured from a live-captured frame on 2026-12-14 (full-screen defeat/placement summary, 'ELIMINATED BY <name>' text bbox ~x0.10-0.45 y0.80-0.92), with margin added. Single-sample evidence, not cross-checked against other death causes (e.g. storm/fall) yet."
     }
   ],
   "events": [
@@ -93,13 +100,14 @@
       "id": "defeat",
       "label": "Player death / defeat",
       "enabled": true,
-      "keywords_any": ["ELIMINATED YOU", "YOU WERE ELIMINATED"],
-      "regions": ["banner_upper_center"],
+      "keywords_any": ["ELIMINATED BY", "ELIMINATED YOU", "YOU WERE ELIMINATED"],
+      "regions": ["defeat_summary"],
       "templates": [],
       "confidence_threshold": 0.90,
       "pre_event_seconds": 15,
       "post_event_seconds": 5,
-      "priority": 5
+      "priority": 5,
+      "_note": "Region and 'ELIMINATED BY' keyword corrected from a live-captured frame on 2026-12-14 -- the original banner_upper_center/'ELIMINATED YOU' guess didn't match the real full-screen defeat/placement summary layout at all. 'ELIMINATED YOU'/'YOU WERE ELIMINATED' kept as unverified fallbacks in case other death causes (storm, fall damage) phrase it differently."
     }
   ],
   "grouping": {
