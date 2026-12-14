@@ -229,13 +229,29 @@ since an unusable trigger adapter invalidates everything downstream.
 5. **Testing-order change (user's call, 2026-12-14): eliminations before
    Victory Royale.** Blitz mode produces many eliminations per short
    match, versus one Victory Royale per full match — de-risk the OCR
-   pipeline against `banner_lower_center` (the player's own elimination
-   banner) first, then validate `banner_upper_center` (Victory Royale)
-   and Reload Victory separately once the pipeline is proven. Spec §17's
-   MVP still formally targets Victory Royale; this only changes build/test
-   order, not the MVP definition.
+   pipeline against the elimination event first, then validate
+   `banner_upper_center` (Victory Royale) and Reload Victory separately
+   once the pipeline is proven. Spec §17's MVP still formally targets
+   Victory Royale; this only changes build/test order, not the MVP
+   definition.
+   **Ground-truth session completed 2026-12-14** (screenshots taken at the
+   moment of real in-match kills, via GSR's own screenshot hotkey, saved
+   to `~/Pictures/Fortnite/`): `clipmaker`'s ported `banner_lower_center`
+   assumption was **wrong for this build** — there is no large
+   center-screen banner for a normal elimination at all. Found and
+   measured the real signal instead, the **`elimination_banner`** region
+   (a dedicated "ELIMINATION!" + victim-name banner, confirmed stable
+   across 4 samples) — `profiles/fortnite/profile.json` corrected
+   accordingly (see its `_note` fields for full detail). Also ruled out
+   the ambient killfeed's own kill-credit text as a keyword source — the
+   verb varies by weapon/season ("added to the tally", "eliminated",
+   "trampled", "notched"), not just one canonical string. A first attempt
+   at a right-side XP toast region was itself superseded after a 3rd
+   sample showed its position isn't fixed (shifts when other
+   notifications like a level-up banner are also on screen) — documented
+   as an unreliable secondary region, not used by any event.
 6. Implement detection-only mode (log + confidence score, no trigger) using
-   OCR keyword matching, starting on `banner_lower_center`/elimination
+   OCR keyword matching, starting on `elimination_banner`/elimination
    (reuse `clipmaker.ocr`'s EasyOCR approach rather than building template
    matching first), then extend to `banner_upper_center`/Victory Royale.
 7. Wire a confirmed detection to a real replay-save request through the

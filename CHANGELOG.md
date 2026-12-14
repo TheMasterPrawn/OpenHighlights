@@ -16,9 +16,19 @@ follows [Keep a Changelog](https://keepachangelog.com/).
   (`"ELIMINATED YOU"`/`"YOU WERE ELIMINATED"`) didn't match this layout at
   all — corrected `profiles/fortnite/profile.json` with a new
   `defeat_summary` region measured from the real frame and the actual
-  `"ELIMINATED BY"` keyword. Two in-match elimination (kill) banners were
-  *not* captured — they occurred before the capture buffer was started —
-  so `banner_lower_center`'s elimination keywords/region remain unverified.
+  `"ELIMINATED BY"` keyword.
+- Found and corrected the real `elimination` event signal, via screenshots
+  taken at the moment of real kills (GSR's own screenshot hotkey, saved to
+  `~/Pictures/Fortnite/`). `clipmaker`'s ported `banner_lower_center`
+  assumption was wrong for this build — no such banner exists for a normal
+  elimination. The real signal is a dedicated "ELIMINATION!" + victim-name
+  banner, confirmed at a stable screen position across 4 samples — added
+  as the new `elimination_banner` region. Also ruled out matching on the
+  ambient killfeed's kill-credit text, since its verb varies by
+  weapon/season ("added to the tally", "eliminated", "trampled",
+  "notched"). A first-attempt XP toast region was itself found unreliable
+  (position shifts when other notifications overlap it) and demoted to a
+  documented-but-unused secondary region.
 - `trigger.py`'s `SignalTriggerAdapter` end-to-end, live, during a real
   Fortnite Blitz match: PID resolution found exactly one candidate, the
   `SIGUSR1` signal was delivered in 13ms, and a valid 46.5s clip

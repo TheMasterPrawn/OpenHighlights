@@ -7,7 +7,7 @@
       "box_pct": {"x0": 0.26, "y0": 0.62, "x1": 0.74, "y1": 0.82},
       "upscale": 2.0,
       "preprocess": ["grayscale", "clahe"],
-      "_source": "ported from clipmaker/profiles/fortnite.json -- validated against real recorded footage on this machine's HUD scale"
+      "_source": "ported from clipmaker/profiles/fortnite.json -- validated against real RECORDED footage there, but 2 live-captured frames on this machine on 2026-12-14 showed no such banner exists for a normal elimination in this build/mode at all (see elimination_toast below). Currently unused by any event; kept in case a different build/mode does show a banner here."
     },
     {
       "name": "banner_upper_center",
@@ -30,6 +30,21 @@
       "upscale": 2.0,
       "preprocess": ["grayscale", "clahe"],
       "_source": "measured from a live-captured frame on 2026-12-14 (full-screen defeat/placement summary, 'ELIMINATED BY <name>' text bbox ~x0.10-0.45 y0.80-0.92), with margin added. Single-sample evidence, not cross-checked against other death causes (e.g. storm/fall) yet."
+    },
+    {
+      "name": "elimination_toast",
+      "box_pct": {"x0": 0.78, "y0": 0.37, "x1": 0.92, "y1": 0.48},
+      "upscale": 2.5,
+      "preprocess": ["grayscale", "clahe"],
+      "role": "secondary",
+      "_source": "measured from 2 live-captured frames on 2026-12-14 (right-side XP toast, '+<xp> ELIMINATION' text). SUPERSEDED as the primary elimination signal by elimination_banner below: a 3rd/4th sample showed this toast's position is NOT fixed -- it shifted to ~x0.65-0.73 y0.30-0.34 when a 'BLITZ LEVEL UP' banner was also on screen, pushed aside by it. Kept only as a documented secondary/unreliable region, not used by any event."
+    },
+    {
+      "name": "elimination_banner",
+      "box_pct": {"x0": 0.42, "y0": 0.68, "x1": 0.62, "y1": 0.82},
+      "upscale": 2.0,
+      "preprocess": ["grayscale", "clahe"],
+      "_source": "measured from 2 live-captured frames on 2026-12-14 (dedicated 'ELIMINATION!' + victim-name banner with skull icon, lower-center-right). Position confirmed STABLE across both samples (one with a simultaneous 'BLITZ LEVEL UP' banner, one without) -- this is the reliable region for the elimination event, unlike elimination_toast above."
     }
   ],
   "events": [
@@ -37,13 +52,14 @@
       "id": "elimination",
       "label": "Elimination",
       "enabled": true,
-      "keywords_any": ["ELIMINATION", "ELIMINATED"],
-      "regions": ["banner_lower_center"],
+      "keywords_any": ["ELIMINATION"],
+      "regions": ["elimination_banner"],
       "templates": [],
       "confidence_threshold": 0.90,
       "pre_event_seconds": 15,
       "post_event_seconds": 5,
-      "priority": 10
+      "priority": 10,
+      "_note": "Region/keyword corrected through 4 live-captured frames on 2026-12-14, in two rounds: first found the right-side XP toast ('+<xp> ELIMINATION'), then found its position isn't fixed (shifts when other notifications overlap) and found the real reliable signal instead -- a dedicated 'ELIMINATION!' + victim-name banner with a skull icon, confirmed at a stable position across samples. Also confirmed: the ambient killfeed's own kill-credit verb varies by weapon ('added <victim> to the tally' for Knock Tally Shotgun vs 'eliminated'/'trampled'/'notched' from other players' other weapons) -- not usable as a keyword. 'ELIMINATION' (matches the banner's 'ELIMINATION!' via substring) was consistent across all samples regardless of weapon. Note: killfeed verbs like 'added to the tally' may just be this chapter/season's flavor text (user's observation) rather than purely weapon-specific -- doesn't change anything here since this event keys off the dedicated banner, not killfeed text, so it shouldn't be affected either way."
     },
     {
       "id": "double_elimination",
@@ -55,7 +71,8 @@
       "confidence_threshold": 0.90,
       "pre_event_seconds": 25,
       "post_event_seconds": 5,
-      "priority": 20
+      "priority": 20,
+      "_note": "UNVERIFIED and likely wrong by the same evidence that corrected 'elimination' above -- there's probably no distinct 'DOUBLE ELIM' banner either. More likely this build signals a double kill as two separate 'ELIMINATION' XP toasts close together, meaning double/triple detection should happen in events.py's correlation engine (count elimination_toast hits within grouping.max_gap_seconds) rather than via a separate keyword/region here. Needs confirmation from an actual multi-kill sample before implementing either way."
     },
     {
       "id": "triple_elimination",
@@ -67,7 +84,8 @@
       "confidence_threshold": 0.90,
       "pre_event_seconds": 35,
       "post_event_seconds": 5,
-      "priority": 30
+      "priority": 30,
+      "_note": "Same caveat as double_elimination -- unverified, probably should be correlation-based instead of a distinct banner match."
     },
     {
       "id": "victory_royale",
