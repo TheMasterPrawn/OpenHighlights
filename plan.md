@@ -280,8 +280,23 @@ since an unusable trigger adapter invalidates everything downstream.
    reduced to one small stutter per kill (from an earlier full
    application hang). See CHANGELOG.md for the full blow-by-blow,
    including the two rejected fixes (CPU-only Tesseract, HSV color
-   pre-filter). Victory Royale (`banner_upper_center`) is not yet
-   extended to -- still next.
+   pre-filter). **Victory Royale extended and validated 2026-12-15**
+   against 8 real user-supplied recordings (`samples/*.DVR.mp4`) rather
+   than a live win -- less frequent/deterministic to get live than a
+   kill, and the user had labelled clips on hand. Same two problems as
+   elimination, found again: `confidence_threshold` (0.95 -> 0.3, real
+   confidences ranged 0.33-0.85) and a `pre_filter` needed (this banner
+   is visible 4+ seconds, even longer than elimination_banner's ~1s, so
+   the GPU-stutter risk is worse, not better, without one). Also found
+   clipmaker's ported grayscale+1.5x preprocessing was actively wrong for
+   this banner's clean graphic style -- raw color read it far more
+   reliably. Full pipeline re-validated against all 8 samples: 4/4 "Win"
+   clips produced a confirmed hit (including one with a heavy encoding
+   glitch), 0/4 Elimination/Double/Triple clips false-positived. Timing
+   set to 20s pre/10s post per the user's request. **Not yet live-fired
+   against an actual in-match win** -- validated offline against
+   recordings only, still open before this event can be considered as
+   proven as `elimination` is.
 7. ~~Wire a confirmed detection to a real replay-save request through the
    already-verified trigger mechanism (§1/§4 steps 1-3).~~ **Done and
    live-verified 2026-12-15** -- `main.py` calls `SignalTriggerAdapter` on

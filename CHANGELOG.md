@@ -6,6 +6,42 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- Victory Royale (`banner_upper_center`) validated against 8 real
+  user-supplied Fortnite recordings (`samples/*.DVR.mp4`, not live
+  footage -- plan.md's step 5/6 testing order moved from "eliminations
+  live, then Victory Royale live" to "Victory Royale against recorded
+  samples", since the user had labelled clips on hand and getting a live
+  win is far less frequent/deterministic than getting a live kill):
+  - `preprocess`/`upscale` changed -- clipmaker's ported grayscale+1.5x
+    upscale was tuned for a noisier banner style and actively hurt this
+    one; raw color, no upscale read "Victory" far more reliably (e.g.
+    0.82 vs 0.57 confidence on one sample).
+  - `confidence_threshold` lowered 0.95 -> 0.3, same miscalibration
+    pattern as `elimination`'s fix -- real confidences on the 3 clean
+    "Win" clips ranged 0.33-0.85 (wider/lower than elimination's
+    0.72-0.89), one clip's best read only 0.33. Validated against 51
+    negative samples across 6 different clips with zero false
+    "VICTORY"/"ROYALE" substring matches at any confidence -- the keyword
+    match is the real filter here, not this threshold.
+  - Added a `pre_filter` (the banner's "#1" numeral icon,
+    `templates/victory_hash1.png`) -- this banner stays visible 4+
+    seconds (vs. elimination_banner's ~1s), so an un-gated OCR call would
+    reproduce the GPU-stutter bug even worse than before. Validated: 13
+    positive frames scored 0.93-1.00 (except 2 boundary frames where the
+    banner was still animating in/out, correctly near-zero), 51 negative
+    frames across 6 clips maxed at 0.28 -- clean separation.
+  - Full pipeline (gate + OCR + threshold + keyword) re-validated end to
+    end: all 4 "Win" clips produced >=1 confirmed hit (including a 4th
+    clip with a heavy chromatic-aberration encoding glitch that initially
+    broke OCR entirely), zero false positives on 4 Elimination/Double/
+    Triple Elimination clips.
+  - `pre_event_seconds`/`post_event_seconds` changed from the ported
+    45/10 to 20/10 (30s clip) per the user's request -- shorter than
+    ported but longer than `elimination`'s 10/6, since a win is a bigger/
+    rarer moment worth more lead-up. Not yet live-triggered against an
+    actual in-match win (only validated against recorded samples/an
+    offline detection pass) -- still TODO per plan.md step 6/7's closing
+    criterion for this event.
 - Phase 1 step 7 (trigger wiring) done and live-verified 2026-12-15:
   `main.py` now calls `trigger.py`'s `SignalTriggerAdapter` on a confirmed
   hit instead of only logging it, refusing to run live (requiring

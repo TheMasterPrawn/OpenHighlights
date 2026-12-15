@@ -12,9 +12,15 @@
     {
       "name": "banner_upper_center",
       "box_pct": {"x0": 0.20, "y0": 0.06, "x1": 0.80, "y1": 0.32},
-      "upscale": 1.5,
-      "preprocess": ["grayscale"],
-      "_source": "ported from clipmaker/profiles/fortnite.json"
+      "upscale": 1.0,
+      "preprocess": [],
+      "pre_filter": {
+        "template": "templates/victory_hash1.png",
+        "bbox_pct": {"x0": 0.2161, "y0": 0.1744, "x1": 0.309, "y1": 0.7331},
+        "threshold": 0.5
+      },
+      "_source": "ported from clipmaker/profiles/fortnite.json",
+      "_validation_note": "Validated 2026-12-15 against 3 real user-supplied Victory Royale recordings (samples/*.Win.DVR.mp4, 1920x1080) -- box_pct itself held up fine as ported. preprocess/upscale changed: clipmaker's grayscale+1.5x upscale was tuned for a different (noisier) banner style and actively hurt this banner's clean, high-contrast graphic -- raw color, no upscale read 'Victory' far more reliably (e.g. 0.82 vs 0.57 confidence on one sample). pre_filter template is the '#1' numeral icon (cropped from one sample), validated against all 3 clips' positive frames (13 samples, scores 0.93-1.00 except 2 boundary frames where the banner was still animating in/out) vs. 51 negative frames from 6 different clips (max score 0.28) -- clean separation, same pattern as elimination_banner's gate. This banner stays visible for 4+ seconds (longer than elimination_banner's ~1s), making the gate even more necessary to avoid repeating the GPU-stutter bug -- see CHANGELOG.md."
     },
     {
       "name": "killfeed",
@@ -102,11 +108,13 @@
       "keywords_any": ["VICTORY ROYALE", "VICTORY"],
       "regions": ["banner_upper_center"],
       "templates": [],
-      "confidence_threshold": 0.95,
-      "pre_event_seconds": 45,
+      "confidence_threshold": 0.3,
+      "pre_event_seconds": 20,
       "post_event_seconds": 10,
       "priority": 100,
-      "game_mode": "standard"
+      "game_mode": "standard",
+      "_confidence_note": "Lowered from the ported 0.95 default on 2026-12-15, same issue as elimination's threshold -- measured against 3 real user-supplied Victory Royale recordings, EasyOCR confidence on real 'Victory' reads ranged 0.33-0.85 (much wider/lower than elimination_banner's 0.72-0.89), with one clip's best read only 0.33. 0.95 would have caught zero of them. 0.3 keeps a small margin below the lowest observed real value; validated against 51 negative (non-banner) samples across 6 different clips with zero false 'VICTORY'/'ROYALE' substring matches at any confidence, so the keyword match itself is doing the real filtering work here, not this threshold.",
+      "_timing_note": "pre/post_event_seconds changed from the ported 45/10 to 20/10 (30s clip) on 2026-12-15 per the user's request -- shorter than the ported default but longer than elimination's 10/6, since a win is a bigger/rarer moment worth a bit more lead-up."
     },
     {
       "id": "reload_victory",
@@ -115,8 +123,8 @@
       "keywords_any": ["VICTORY ROYALE", "VICTORY"],
       "regions": ["banner_upper_center"],
       "templates": [],
-      "confidence_threshold": 0.95,
-      "pre_event_seconds": 45,
+      "confidence_threshold": 0.3,
+      "pre_event_seconds": 20,
       "post_event_seconds": 10,
       "priority": 100,
       "game_mode": "reload",
