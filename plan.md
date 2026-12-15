@@ -226,6 +226,16 @@ since an unusable trigger adapter invalidates everything downstream.
    y≈0.44-0.48 of frame height, closely matching the ported `killfeed`
    region's `y0:0.46` — early signal the ported geometry is in the right
    neighborhood. PipeWire path remains a Phase 4 stub, as planned.
+   **2026-12-15 follow-up, closed the monitor_index TODO**: rather than
+   assuming index 1 is "the right" monitor, `resolve_monitor_index` now
+   matches mss's per-monitor `output` field (mss 10.2.0 exposes xrandr
+   output names directly on Linux — no manual xrandr geometry-matching
+   needed) against GSR's own configured capture target, read straight
+   from `config_ui` -> `replay.record_options.record_area_option`
+   (live-confirmed value: `"DisplayPort-0"`). Live-verified round trip
+   resolves to index 1, correct 2560×1440 frame; falls back to 1 if the
+   config is missing or the name doesn't match any connected monitor.
+   Correct by construction on any monitor layout now, not just this one.
 5. **Testing-order change (user's call, 2026-12-14): eliminations before
    Victory Royale.** Blitz mode produces many eliminations per short
    match, versus one Victory Royale per full match — de-risk the OCR

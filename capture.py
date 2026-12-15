@@ -11,11 +11,48 @@ Phase 4 (Wayland not needed on this X11/Cinnamon machine).
 """
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Iterator, Protocol
 
 import numpy as np
+
+GSR_CONFIG_PATH = Path.home() / ".var/app/com.dec05eba.gpu_screen_recorder/config/gpu-screen-recorder/config_ui"
+
+
+def resolve_recorder_output(config_path: Path = GSR_CONFIG_PATH) -> str | None:
+    """Read the xrandr output name (e.g. "DisplayPort-0") GSR's replay mode
+    is configured to capture, straight from its own config_ui.
+
+    Returns None if the config is missing or doesn't have this key (e.g. a
+    machine that hasn't run/configured GSR yet) -- callers must fall back
+    to a fixed default in that case, not raise.
+    """
+    try:
+        data = json.loads(config_path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    return data.get("replay", {}).get("record_options", {}).get("record_area_option")
+
+
+def resolve_monitor_index(sct, target_output: str | None, fallback: int = 1) -> int:
+    """Match mss's monitor list against GSR's configured capture output.
+
+    mss >=10 annotates each physical monitor dict on Linux with an 'output'
+    key holding its xrandr name -- confirmed live on this machine (mss
+    10.2.0): index 1 is {'output': 'DisplayPort-0', ...}, index 2 is
+    {'output': 'HDMI-A-0', ...}. Matching on that name is correct on any
+    monitor layout; the old hardcoded default of 1 only happened to be
+    right here because DisplayPort-0 is also mss's first physical monitor.
+    """
+    if target_output is None:
+        return fallback
+    for index, monitor in enumerate(sct.monitors):
+        if monitor.get("output") == target_output:
+            return index
+    return fallback
 
 
 @dataclass(frozen=True)
@@ -43,15 +80,16 @@ class X11FrameSource:
     cost it's protecting against happens after this).
 
     monitor_index follows mss's convention: 0 = all monitors combined
-    (virtual screen), 1 = first physical monitor, 2 = second, etc. Default
-    of 1 is a guess at "the monitor you actually play on" -- not yet
-    cross-checked against which output GSR itself is recording
-    (`-w DisplayPort-0` in the verified launch command, plan.md §1).
-    TODO: match monitor_index to that output automatically instead of
-    assuming index 1 is correct when more than one monitor is connected.
+    (virtual screen), 1 = first physical monitor, 2 = second, etc. Leaving
+    it as None (the default) auto-resolves against GSR's own configured
+    replay capture output (`config_ui` -> `replay.record_options.
+    record_area_option`, confirmed live as "DisplayPort-0") via
+    `resolve_monitor_index`, instead of assuming a fixed index -- that
+    assumption only happened to be right on this machine's current
+    monitor layout. Pass an explicit index to override auto-resolution.
     """
 
-    def __init__(self, sample_fps: float, monitor_index: int = 1) -> None:
+    def __init__(self, sample_fps: float, monitor_index: int | None = None) -> None:
         self.sample_fps = sample_fps
         self.monitor_index = monitor_index
 
@@ -60,7 +98,10 @@ class X11FrameSource:
 
         interval = 1.0 / self.sample_fps
         with mss.mss() as sct:
-            monitor = sct.monitors[self.monitor_index]
+            index = self.monitor_index
+            if index is None:
+                index = resolve_monitor_index(sct, resolve_recorder_output())
+            monitor = sct.monitors[index]
             next_due = time.monotonic()
             while True:
                 now = time.monotonic()

@@ -5,6 +5,18 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+- `capture.py`'s `X11FrameSource` no longer hardcodes `monitor_index=1` as
+  a guess at the right monitor. It now auto-resolves against GSR's own
+  configured replay capture output (`config_ui` ->
+  `replay.record_options.record_area_option`), matched against mss's
+  per-monitor `output` field (confirmed present on this machine's mss
+  10.2.0). Live-verified: resolves to `DisplayPort-0` -> index 1, correct
+  2560×1440 frame. Falls back to index 1 if the config is missing or the
+  output name doesn't match any connected monitor. Explicit
+  `monitor_index` override still works for callers that want to bypass
+  auto-resolution.
+
 ### Verified
 - `capture.py`'s `X11FrameSource` (built on `mss`) live, during an actual
   Fortnite Blitz match: correct 2560×1440 resolution, exact 5 FPS pacing,
