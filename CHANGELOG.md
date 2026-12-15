@@ -6,7 +6,25 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
-- `ocr.py`: EasyOCR wrapper, ported from `clipmaker/clipmaker/ocr.py`.
+- Phase 1 step 7 (trigger wiring) done and live-verified 2026-12-15:
+  `main.py` now calls `trigger.py`'s `SignalTriggerAdapter` on a confirmed
+  hit instead of only logging it, refusing to run live (requiring
+  `--detect-only`) if no single verified replay-recorder process is found.
+- `clip_manager.py` implemented (`resolve_clip_directory`,
+  `find_newest_clip`, `wait_until_stable`, `trim_clip`) -- pulled forward
+  from its original Phase 3 slot at the user's request for a tighter clip
+  window suited to mobile short-form upload. Since `SIGUSR1` always saves
+  the *entire* replay buffer (no IPC available, per trigger.py), `main.py`
+  now delays the signal by the event's `post_event_seconds` after
+  detection so the buffer accumulates real post-roll first, which means
+  the desired clip is always exactly the last
+  `pre_event_seconds + post_event_seconds` of whatever GSR saves --
+  `clip_manager.trim_clip` keeps just that via a lossless `ffmpeg -sseof`
+  stream copy, writing a new `..._clip.mp4` sibling file and never
+  touching GSR's own original save. `elimination`'s timing changed from
+  the ported 15/5 to 10/6 (a 16s clip) per the user's request. Verified
+  live: 3 real kills in one match each produced a `..._clip.mp4` within a
+  few seconds, `ffprobe`-confirmed at exactly 16.000000s duration.
 - `detector.py`'s `detect_in_frame`/`ocr_all_regions`/`hits_from_region_texts`
   (plan.md §4 step 6) implemented -- one OCR pass per frame over the
   regions an enabled event actually needs, then keyword/confidence

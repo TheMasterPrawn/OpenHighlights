@@ -6,13 +6,16 @@ work without Qt installed (ui/app.py is a separate, optional entry point).
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 import time
 from pathlib import Path
 
+import clip_manager
 from capture import X11FrameSource
 from detector import PROFILES_DIR, hits_from_region_texts, load_profile, ocr_all_regions, restrict_to_events
 from ocr import OcrEngine
+from trigger import SignalTriggerAdapter
 
 DEFAULT_SAMPLE_FPS = 5
 
@@ -51,23 +54,28 @@ def run(args: argparse.Namespace) -> int:
     if args.only_events:
         profile = restrict_to_events(profile, tuple(args.only_events.split(",")))
 
+    events_by_id = {e.id: e for e in profile.events}
+
+    trigger = None
+    clip_dir = None
     if not args.detect_only:
-        # TODO (plan.md §4 step 7): wire a confirmed hit to trigger.py's
-        # SignalTriggerAdapter, through events.py's debounce (step 8) once
-        # that exists. Refuse to run live rather than silently no-op.
-        print(
-            "Live triggering isn't wired up yet (plan.md Phase 1 step 7) -- "
-            "pass --detect-only.",
-            file=sys.stderr,
-        )
-        return 2
+        trigger = SignalTriggerAdapter()
+        if not trigger.is_recorder_available():
+            print(
+                "No single verified GPU Screen Recorder replay process found -- "
+                "start replay recording first (plan.md §1/§4 step 1), or pass --detect-only.",
+                file=sys.stderr,
+            )
+            return 2
+        clip_dir = clip_manager.resolve_clip_directory(profile.game)
 
     sample_fps = args.sample_fps or profile.sample_fps
     source = X11FrameSource(sample_fps=sample_fps)
     ocr = OcrEngine()
 
+    mode = "detect-only" if trigger is None else "LIVE (will request real replay saves)"
     print(
-        f"OpenHighlights detect-only -- game={profile.game} sample_fps={sample_fps} "
+        f"OpenHighlights {mode} -- game={profile.game} sample_fps={sample_fps} "
         "(Ctrl+C to stop)",
         file=sys.stderr,
     )
@@ -84,6 +92,36 @@ def run(args: argparse.Namespace) -> int:
                 cooldown_until[hit.region] = now + profile.grouping.cooldown_seconds
                 stamp = time.strftime("%H:%M:%S")
                 print(f"[{stamp}] {hit.label} detected  Confidence: {hit.confidence:.0%}  region={hit.region}")
+                if trigger is not None:
+                    event_def = events_by_id[hit.event_id]
+                    known_before = set(clip_dir.glob("*.mp4")) if clip_dir.exists() else set()
+                    # Delay the signal so the replay buffer actually
+                    # accumulates post_event_seconds of real post-roll
+                    # before GSR saves it -- see clip_manager.py's module
+                    # docstring for why this makes the desired clip always
+                    # exactly the last (pre+post) seconds of the save.
+                    time.sleep(event_def.post_event_seconds)
+                    # Signal delivery is not proof a file was saved -- see
+                    # trigger.py's module docstring. Never assume otherwise.
+                    result = trigger.request_replay_save()
+                    if not result.requested:
+                        print(f"    -> replay save NOT requested: {result.error}", file=sys.stderr)
+                        continue
+                    print(f"    -> replay save requested")
+                    newest = clip_manager.find_newest_clip(clip_dir, known_before)
+                    if newest is None:
+                        print(f"    -> no new clip appeared in {clip_dir} within timeout", file=sys.stderr)
+                        continue
+                    if not clip_manager.wait_until_stable(newest):
+                        print(f"    -> {newest} disappeared before it finished writing", file=sys.stderr)
+                        continue
+                    keep_seconds = event_def.pre_event_seconds + event_def.post_event_seconds
+                    dest = newest.with_name(f"{newest.stem}_clip{newest.suffix}")
+                    try:
+                        clip_manager.trim_clip(newest, keep_seconds, dest)
+                        print(f"    -> trimmed {keep_seconds:.0f}s clip saved to {dest}")
+                    except (subprocess.CalledProcessError, FileExistsError) as exc:
+                        print(f"    -> trim failed: {exc}", file=sys.stderr)
             if args.verbose:
                 for region_name, results in region_texts.items():
                     for text, confidence in results:

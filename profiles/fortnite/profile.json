@@ -62,11 +62,12 @@
       "regions": ["elimination_banner"],
       "templates": [],
       "confidence_threshold": 0.6,
-      "pre_event_seconds": 15,
-      "post_event_seconds": 5,
+      "pre_event_seconds": 10,
+      "post_event_seconds": 6,
       "priority": 10,
       "_note": "Region/keyword corrected through 4 live-captured frames on 2026-12-14, in two rounds: first found the right-side XP toast ('+<xp> ELIMINATION'), then found its position isn't fixed (shifts when other notifications overlap) and found the real reliable signal instead -- a dedicated 'ELIMINATION!' + victim-name banner with a skull icon, confirmed at a stable position across samples. Also confirmed: the ambient killfeed's own kill-credit verb varies by weapon ('added <victim> to the tally' for Knock Tally Shotgun vs 'eliminated'/'trampled'/'notched' from other players' other weapons) -- not usable as a keyword. 'ELIMINATION' (matches the banner's 'ELIMINATION!' via substring) was consistent across all samples regardless of weapon. Note: killfeed verbs like 'added to the tally' may just be this chapter/season's flavor text (user's observation) rather than purely weapon-specific -- doesn't change anything here since this event keys off the dedicated banner, not killfeed text, so it shouldn't be affected either way.",
-      "_confidence_note": "Lowered from the ported 0.90 default on 2026-12-15 -- running EasyOCR's actual readtext() against all 3 ground-truth banner screenshots gave confidences of 0.72, 0.83, and 0.89 (text read as 'ELIMINATIONI', the trailing '!' misread as 'I' but still matching the 'ELIMINATION' keyword substring). All three were BELOW the old 0.90 threshold -- every one of the confirmed real elimination samples would have been silently discarded. 0.6 keeps meaningful margin below the lowest observed real value while still rejecting near-zero-confidence noise."
+      "_confidence_note": "Lowered from the ported 0.90 default on 2026-12-15 -- running EasyOCR's actual readtext() against all 3 ground-truth banner screenshots gave confidences of 0.72, 0.83, and 0.89 (text read as 'ELIMINATIONI', the trailing '!' misread as 'I' but still matching the 'ELIMINATION' keyword substring). All three were BELOW the old 0.90 threshold -- every one of the confirmed real elimination samples would have been silently discarded. 0.6 keeps meaningful margin below the lowest observed real value while still rejecting near-zero-confidence noise.",
+      "_timing_note": "pre/post_event_seconds changed from the ported 15/5 to 10/6 on 2026-12-15 per the user's request -- a tighter ~16s window suits mobile short-form upload better than clipmaker's longer defaults. main.py now delays the trigger signal by post_event_seconds after detection (so the replay buffer actually accumulates that much post-roll before saving) and clip_manager.py trims the saved file down to exactly pre+post seconds via a lossless ffmpeg -sseof stream copy."
     },
     {
       "id": "double_elimination",

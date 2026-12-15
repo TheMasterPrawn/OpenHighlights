@@ -282,8 +282,19 @@ since an unusable trigger adapter invalidates everything downstream.
    including the two rejected fixes (CPU-only Tesseract, HSV color
    pre-filter). Victory Royale (`banner_upper_center`) is not yet
    extended to -- still next.
-7. Wire a confirmed detection to a real replay-save request through the
-   already-verified trigger mechanism (§1/§4 steps 1-3).
+7. ~~Wire a confirmed detection to a real replay-save request through the
+   already-verified trigger mechanism (§1/§4 steps 1-3).~~ **Done and
+   live-verified 2026-12-15** -- `main.py` calls `SignalTriggerAdapter` on
+   a confirmed hit (refusing to run live if no single verified recorder
+   process is found). Pulled a chunk of Phase 3's `clip_manager.py`
+   forward alongside this at the user's request: a 16s clip (10s
+   pre/6s post, down from the ported 15/5) suits mobile short-form upload
+   better, so `main.py` now delays the signal by `post_event_seconds`
+   after detection (letting the buffer accumulate real post-roll) and
+   `clip_manager.trim_clip` keeps exactly that window via a lossless
+   `ffmpeg -sseof` stream copy -- see CHANGELOG.md. Verified live: 3 real
+   kills each produced a `..._clip.mp4`, `ffprobe`-confirmed at exactly
+   16.000000s.
 8. ~~Add debounce so a persistent banner only triggers once.~~ **Minimal
    version done 2026-12-15**, pulled forward from its original position
    after step 7 -- live testing showed it was needed for frame-rate
