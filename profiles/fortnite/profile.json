@@ -50,13 +50,31 @@
       "box_pct": {"x0": 0.42, "y0": 0.68, "x1": 0.62, "y1": 0.82},
       "upscale": 2.0,
       "preprocess": ["grayscale", "clahe"],
-      "pre_filter": {
-        "template": "templates/elimination_skull.png",
-        "bbox_pct": {"x0": 0.3828, "y0": 0.4378, "x1": 0.4668, "y1": 0.6667},
-        "threshold": 0.5
-      },
+      "pre_filters": [
+        {
+          "template": "templates/elimination_skull.png",
+          "bbox_pct": {"x0": 0.3828, "y0": 0.4378, "x1": 0.4668, "y1": 0.6667},
+          "threshold": 0.5
+        },
+        {
+          "template": "templates/double_elim_skulls.png",
+          "bbox_pct": {"x0": 0.3333, "y0": 0.4437, "x1": 0.526, "y1": 0.7086},
+          "threshold": 0.6
+        },
+        {
+          "template": "templates/double_elim_skulls_2.png",
+          "bbox_pct": {"x0": 0.3333, "y0": 0.4437, "x1": 0.526, "y1": 0.7086},
+          "threshold": 0.6
+        },
+        {
+          "template": "templates/triple_elim_skulls.png",
+          "bbox_pct": {"x0": 0.3333, "y0": 0.4172, "x1": 0.625, "y1": 0.6954},
+          "threshold": 0.75
+        }
+      ],
       "_source": "measured from 2 live-captured frames on 2026-12-14 (dedicated 'ELIMINATION!' + victim-name banner with skull icon, lower-center-right). Position confirmed STABLE across both samples (one with a simultaneous 'BLITZ LEVEL UP' banner, one without) -- this is the reliable region for the elimination event, unlike elimination_toast above.",
-      "_pre_filter_note": "Added 2026-12-15 after live testing showed continuous EasyOCR GPU calls (one per sample) visibly stuttered the game, even at 1fps -- each call needs ~200ms of GPU time regardless of frequency, and that's long enough to be perceptible on its own. This gates the expensive OCR call behind a near-free OpenCV template match on the banner's fixed-position skull icon (cropped from the 19-17-13 ground-truth sample), so OCR only runs when a banner is actually plausibly on screen. Validated against all 6 ground-truth samples (3 banner-present, 3 banner-absent): clean separation, scores 0.685-1.000 on positives vs -0.270-(-0.136) on negatives, threshold 0.5 has wide margin both ways. A plain HSV color-based pre-filter was tried first and rejected -- terrain color varies enough between samples that it wasn't reliably separable (one empty frame scored a higher 'banner-like' percentage than a real banner frame). bbox_pct is padded ~6px beyond the template's own extracted size on each side (not an exact fit) so matchTemplate has room to slide and int() pixel-rounding can't shrink the patch below the template size -- an exact-fit bbox_pct intermittently produced a 1px-undersized patch depending on rounding, which silently fell through this code's fail-open path and let OCR run unfiltered on 2 of the 3 negative samples during validation."
+      "_pre_filter_note": "Added 2026-12-15 after live testing showed continuous EasyOCR GPU calls (one per sample) visibly stuttered the game, even at 1fps -- each call needs ~200ms of GPU time regardless of frequency, and that's long enough to be perceptible on its own. This gates the expensive OCR call behind a near-free OpenCV template match on the banner's fixed-position skull icon (cropped from the 19-17-13 ground-truth sample), so OCR only runs when a banner is actually plausibly on screen. Validated against all 6 ground-truth samples (3 banner-present, 3 banner-absent): clean separation, scores 0.685-1.000 on positives vs -0.270-(-0.136) on negatives, threshold 0.5 has wide margin both ways. A plain HSV color-based pre-filter was tried first and rejected -- terrain color varies enough between samples that it wasn't reliably separable (one empty frame scored a higher 'banner-like' percentage than a real banner frame). bbox_pct is padded ~6px beyond the template's own extracted size on each side (not an exact fit) so matchTemplate has room to slide and int() pixel-rounding can't shrink the patch below the template size -- an exact-fit bbox_pct intermittently produced a 1px-undersized patch depending on rounding, which silently fell through this code's fail-open path and let OCR run unfiltered on 2 of the 3 negative samples during validation.",
+      "_multi_kill_pre_filter_note": "Added 2026-12-15: this region also shows distinct 'DOUBLE ELIM!' (2 skulls) and 'TRIPLE ELIM!' (3 skulls) banners -- the solo skull template scored only 0.16-0.42 against real double/triple frames, well below its own 0.5 threshold, so each variant needed its own template (now OR-combined, see detector.PreFilter). Validated against 235 clean-negative samples (frames >=2s from any known real banner, found via an independent OCR pass to avoid circularly validating a template against itself): max combined double score 0.54, max triple score 0.54. Double elim needed a SECOND template (double_elim_skulls_2.png, from a different one of the 2 real double-elim recordings available) after the first one alone scored only 0.49-0.58 (below any safe threshold) against the other recording's real banner -- same banner, same position, but different lighting/compression was enough to defeat one fixed template. With both double templates OR-combined, the weakest real positive across all 3 double/triple-containing samples is 0.65 (one boundary frame, still-animating-in); threshold set to 0.6 for both double templates to sit between that and the 0.54 negative ceiling -- a narrower margin than elimination/victory_royale's gates, but the gate's role is purely a performance optimisation (OCR+keyword+confidence_threshold are the actual event filter), so erring toward not missing a real event matters more here than tight selectivity. Triple elim's single template held up fine across its one available sample with a wide 0.90-1.00 vs 0.54 margin -- threshold 0.75, no second template needed yet (would want one if a second real triple-elim sample ever contradicts this, same as double)."
     }
   ],
   "events": [
@@ -80,26 +98,30 @@
       "label": "Double Elimination",
       "enabled": true,
       "keywords_any": ["DOUBLE ELIM"],
-      "regions": ["banner_lower_center"],
+      "regions": ["elimination_banner"],
       "templates": [],
-      "confidence_threshold": 0.90,
-      "pre_event_seconds": 25,
-      "post_event_seconds": 5,
+      "confidence_threshold": 0.3,
+      "pre_event_seconds": 10,
+      "post_event_seconds": 6,
       "priority": 20,
-      "_note": "UNVERIFIED and likely wrong by the same evidence that corrected 'elimination' above -- there's probably no distinct 'DOUBLE ELIM' banner either. More likely this build signals a double kill as two separate 'ELIMINATION' XP toasts close together, meaning double/triple detection should happen in events.py's correlation engine (count elimination_toast hits within grouping.max_gap_seconds) rather than via a separate keyword/region here. Needs confirmation from an actual multi-kill sample before implementing either way."
+      "_note": "Corrected 2026-12-15 against 3 real user-supplied multi-kill recordings (samples/*Double*.mp4, samples/*Triple*.mp4) -- the prior guess was wrong about the region (banner_lower_center) but right that SOME distinct banner exists: a real 'DOUBLE ELIM!' banner does appear, in the exact same position as the solo 'ELIMINATION!' banner (elimination_banner), not banner_lower_center. No correlation-engine redesign needed after all -- see elimination_banner's _multi_kill_pre_filter_note for the matching pre_filter work this needed.",
+      "_confidence_note": "0.3 chosen from real measured confidences across 3 samples: 'DOUBLE ELIM'/'DOUBLE ELIMI' (trailing '!' misread as 'I', same pattern as elimination) ranged 0.47-1.00 across ~19 matching OCR reads. Same reasoning as victory_royale's threshold -- keyword substring match is the real filter, this just rejects near-zero noise.",
+      "_timing_note": "Set to match elimination's 10s/6s per the user's request on 2026-12-15 (changed from the ported 25/5), for consistent short mobile-upload clips across event types."
     },
     {
       "id": "triple_elimination",
       "label": "Triple Elimination",
       "enabled": true,
       "keywords_any": ["TRIPLE ELIM"],
-      "regions": ["banner_lower_center"],
+      "regions": ["elimination_banner"],
       "templates": [],
-      "confidence_threshold": 0.90,
-      "pre_event_seconds": 35,
-      "post_event_seconds": 5,
+      "confidence_threshold": 0.3,
+      "pre_event_seconds": 10,
+      "post_event_seconds": 6,
       "priority": 30,
-      "_note": "Same caveat as double_elimination -- unverified, probably should be correlation-based instead of a distinct banner match."
+      "_note": "Same correction as double_elimination -- real 'TRIPLE ELIM!' banner confirmed at the elimination_banner position, from the same samples/*Triple*.mp4 recording that also showed a solo elimination and a double elim in sequence (one real match, escalating kill count).",
+      "_confidence_note": "0.3 chosen from real measured confidences: 'TRIPLE ELIM'/'TRIPLE ELIMI' ranged 0.36-0.95 across 7 matching OCR reads in the one triple-elim sample available.",
+      "_timing_note": "Set to match elimination's 10s/6s per the user's request on 2026-12-15 (changed from the ported 35/5)."
     },
     {
       "id": "victory_royale",

@@ -6,6 +6,48 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- Double/Triple Elimination corrected and validated against real
+  recordings 2026-12-15 (`samples/*Double*.mp4`, `samples/*Triple*.mp4`)
+  -- these had been flagged since 2026-12-14 as "UNVERIFIED and likely
+  wrong, probably no distinct banner exists, probably needs a
+  correlation-engine redesign instead." Real footage showed the opposite:
+  a distinct "DOUBLE ELIM!"/"TRIPLE ELIM!" banner really does exist, at
+  the exact same screen position as the already-validated
+  `elimination_banner` -- the original guess (`banner_lower_center`) was
+  wrong about the region, but right that a dedicated banner exists. No
+  correlation-engine redesign needed; both events now reference
+  `elimination_banner` with their own keyword, same as `elimination`.
+  - `confidence_threshold` corrected 0.90 -> 0.3 (same miscalibration
+    pattern as every other ported threshold this project has hit): real
+    confidences were 0.47-1.00 for "DOUBLE ELIM" (19 reads across 3
+    clips) and 0.36-0.95 for "TRIPLE ELIM" (7 reads, 1 clip).
+  - `Region.pre_filters` (plural) replaces the old singular `pre_filter`
+    -- `elimination_banner` now shows three visually distinct icon
+    clusters (1/2/3 skulls) at the same position, and the solo skull
+    template scored only 0.16-0.42 against real double/triple frames
+    (below its own 0.5 threshold). Each variant gets its own template,
+    OR-combined (gate passes if ANY one clears ITS OWN threshold).
+  - Double elim needed a *second* template after the first one, built
+    from one real recording, scored only 0.49-0.58 (below any safe
+    threshold) against the *other* real double-elim recording -- same
+    banner, same position, different lighting/compression was enough to
+    defeat one fixed template. Caught by testing against all 3 real
+    double/triple-containing samples, not just the one the template was
+    cropped from. With both double templates OR-combined: real positives
+    0.65-1.00, negatives (235 clean samples, found via an independent OCR
+    pass to avoid circularly validating a template against itself) max
+    0.54. Threshold set to 0.6 -- a narrower margin than the other gates,
+    accepted because the gate is a pure performance optimisation (OCR +
+    keyword + confidence_threshold is the real event filter), so erring
+    toward not missing an event matters more than tight selectivity here.
+  - Timing set to match `elimination`'s 10s/6s per the user's request
+    (from the ported 25s/5s and 35s/5s).
+  - Full pipeline re-validated against all 8 samples end to end: every
+    clip now fires exactly the labels it should (including a clip that
+    shows a solo elimination, a double, and a triple in escalating
+    sequence -- all three fired correctly, nothing missed, nothing
+    spurious) -- two clips that silently produced zero hits before this
+    fix now correctly fire `Double Elimination`.
 - Victory Royale (`banner_upper_center`) validated against 8 real
   user-supplied Fortnite recordings (`samples/*.DVR.mp4`, not live
   footage -- plan.md's step 5/6 testing order moved from "eliminations

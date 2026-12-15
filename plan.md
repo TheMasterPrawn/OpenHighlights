@@ -330,12 +330,23 @@ mode and logs working, and the manual shortcut still unaffected.
 
 ## 5. Phase 2 — Fortnite event recognition
 
-1. Add elimination / double / triple elimination using the
-   `banner_lower_center` ROI and keyword set already proven in `clipmaker`
-   (`ELIMINATION`/`ELIMINATED`, `DOUBLE ELIM`, `TRIPLE ELIM`).
-2. Add Reload Victory and player-defeat detection; explicitly decide whether
-   to accept clipmaker's documented limitation (Reload vs. standard Victory
-   indistinguishable by banner) for v1, or invest in a second signal.
+1. ~~Add elimination / double / triple elimination using the
+   `banner_lower_center` ROI and keyword set already proven in
+   `clipmaker`~~ **Done 2026-12-15, ahead of this phase** -- turned out
+   `banner_lower_center` was the wrong region (never used by any event in
+   the end); double/triple both use the already-validated
+   `elimination_banner` region instead, each with its own keyword and
+   `pre_filter` template. Validated against real recorded double/triple
+   elim footage (`samples/*.DVR.mp4`), not live play. See CHANGELOG.md.
+2. ~~Add Reload Victory and player-defeat detection; explicitly decide
+   whether to accept clipmaker's documented limitation (Reload vs.
+   standard Victory indistinguishable by banner) for v1, or invest in a
+   second signal.~~ Reload Victory **done 2026-12-15** (also ahead of
+   this phase) -- accepted the documented limitation for v1, both
+   `victory_royale`/`reload_victory` fire together off the identical
+   banner, same as clipmaker. `defeat` (player-defeat) was already done
+   earlier (plan.md §4 step 5, 2026-12-14) -- not yet live-verified or
+   validated against a recorded sample either way.
 3. Build the correlation engine per spec §7: debounce, grouping window,
    deadline extension, priority supersession, cooldowns.
 4. Validate across HUD scales/resolutions using labelled screenshots —

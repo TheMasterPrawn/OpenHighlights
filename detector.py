@@ -54,6 +54,16 @@ class PreFilter:
     template match against a fixed-position HUD element (e.g. the
     elimination banner's skull icon) within the region's own crop, so the
     expensive call only fires when a banner is actually plausibly present.
+
+    A region can have more than one PreFilter (Region.pre_filters) --
+    added the same day once elimination_banner turned out to show three
+    visually distinct icon clusters (1/2/3 skulls, for elimination/
+    double/triple elim) at the same screen position. The single-skull
+    template scored 0.16-0.42 against real double/triple frames, well
+    below the 0.5 threshold tuned for solo eliminations -- one template
+    per variant, OR-combined (pass if ANY scores above ITS OWN
+    threshold), instead of trying to force one template to cover all
+    three.
     """
 
     template: np.ndarray
@@ -68,7 +78,7 @@ class Region:
     upscale: float = 1.0
     preprocess: tuple[str, ...] = ()
     role: str = "primary"
-    pre_filter: PreFilter | None = None
+    pre_filters: tuple[PreFilter, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -107,9 +117,7 @@ class GameProfile:
         raise KeyError(f"Unknown region {name!r} in profile {self.game!r}")
 
 
-def _load_pre_filter(profile_dir: Path, data: dict | None) -> "PreFilter | None":
-    if data is None:
-        return None
+def _load_pre_filter(profile_dir: Path, data: dict) -> PreFilter:
     template_path = profile_dir / data["template"]
     template = cv2.imread(str(template_path))
     if template is None:
@@ -119,6 +127,14 @@ def _load_pre_filter(profile_dir: Path, data: dict | None) -> "PreFilter | None"
         bbox_pct=BoxPct(**data["bbox_pct"]),
         threshold=data.get("threshold", 0.5),
     )
+
+
+def _load_pre_filters(profile_dir: Path, r: dict) -> tuple[PreFilter, ...]:
+    if "pre_filters" in r:
+        return tuple(_load_pre_filter(profile_dir, pf) for pf in r["pre_filters"])
+    if "pre_filter" in r:  # singular form, one filter
+        return (_load_pre_filter(profile_dir, r["pre_filter"]),)
+    return ()
 
 
 def load_profile(path: str | Path) -> GameProfile:
@@ -132,7 +148,7 @@ def load_profile(path: str | Path) -> GameProfile:
             upscale=r.get("upscale", 1.0),
             preprocess=tuple(r.get("preprocess", ())),
             role=r.get("role", "primary"),
-            pre_filter=_load_pre_filter(path.parent, r.get("pre_filter")),
+            pre_filters=_load_pre_filters(path.parent, r),
         )
         for r in data["regions"]
     )
@@ -193,27 +209,32 @@ def _crop_region(image: np.ndarray, region: Region) -> np.ndarray:
 def _passes_pre_filter(crop: np.ndarray, region: Region) -> bool:
     """True if region's OCR call should run for this frame.
 
-    Fails OPEN (returns True) on any sizing problem -- e.g. the configured
-    bbox no longer fits the crop because of a resolution change -- rather
-    than silently going blind to every event using this region. The gate
-    is a performance optimisation, not a correctness requirement; letting
-    OCR run unnecessarily is the safe failure mode, missing a real event
-    is not.
+    No pre_filters configured -> always run (no gating). Otherwise OR-
+    combined: passes if ANY configured filter scores above its own
+    threshold (see PreFilter's docstring for why a region can have more
+    than one). Fails OPEN (returns True) on any single filter's sizing
+    problem -- e.g. its bbox no longer fits the crop because of a
+    resolution change -- rather than silently going blind to every event
+    using this region. The gate is a performance optimisation, not a
+    correctness requirement; letting OCR run unnecessarily is the safe
+    failure mode, missing a real event is not.
     """
-    pre_filter = region.pre_filter
-    if pre_filter is None:
+    if not region.pre_filters:
         return True
     h, w = crop.shape[:2]
-    x0, y0, x1, y1 = pre_filter.bbox_pct.to_pixels(w, h)
-    patch = crop[y0:y1, x0:x1]
-    if (
-        patch.size == 0
-        or patch.shape[0] < pre_filter.template.shape[0]
-        or patch.shape[1] < pre_filter.template.shape[1]
-    ):
-        return True
-    result = cv2.matchTemplate(patch, pre_filter.template, cv2.TM_CCOEFF_NORMED)
-    return bool(result.max() >= pre_filter.threshold)
+    for pre_filter in region.pre_filters:
+        x0, y0, x1, y1 = pre_filter.bbox_pct.to_pixels(w, h)
+        patch = crop[y0:y1, x0:x1]
+        if (
+            patch.size == 0
+            or patch.shape[0] < pre_filter.template.shape[0]
+            or patch.shape[1] < pre_filter.template.shape[1]
+        ):
+            return True
+        result = cv2.matchTemplate(patch, pre_filter.template, cv2.TM_CCOEFF_NORMED)
+        if result.max() >= pre_filter.threshold:
+            return True
+    return False
 
 
 def ocr_all_regions(
