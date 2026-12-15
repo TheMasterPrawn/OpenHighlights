@@ -260,13 +260,40 @@ since an unusable trigger adapter invalidates everything downstream.
    sample showed its position isn't fixed (shifts when other
    notifications like a level-up banner are also on screen) — documented
    as an unreliable secondary region, not used by any event.
-6. Implement detection-only mode (log + confidence score, no trigger) using
-   OCR keyword matching, starting on `elimination_banner`/elimination
-   (reuse `clipmaker.ocr`'s EasyOCR approach rather than building template
-   matching first), then extend to `banner_upper_center`/Victory Royale.
+6. ~~Implement detection-only mode (log + confidence score, no trigger)
+   using OCR keyword matching, starting on `elimination_banner`/
+   elimination~~ **Done and live-verified 2026-12-15** against a real
+   Fortnite Blitz match -- `ocr.py` (ported from `clipmaker.ocr`) +
+   `detector.py`'s `detect_in_frame`/`ocr_all_regions`/
+   `hits_from_region_texts`, wired end-to-end through `main.py`'s
+   detect-only mode. Along the way: corrected the `elimination` event's
+   inherited `confidence_threshold` (0.90 -> 0.6 -- real OCR confidences
+   on all 3 ground-truth samples were below the old value, so none would
+   ever have fired); found and fixed a GPU-contention bug where
+   continuous EasyOCR GPU calls stuttered/hung the game regardless of
+   polling rate, via a new OpenCV template-match pre-filter
+   (`Region.pre_filter`) that gates the expensive OCR call behind a
+   near-free check for the banner's fixed-position skull icon; and pulled
+   step 8's debounce forward (see below) once it turned out to be a
+   performance requirement, not just a dedup nicety. End state: detected
+   events matched the real kill count in a live match, frame-rate impact
+   reduced to one small stutter per kill (from an earlier full
+   application hang). See CHANGELOG.md for the full blow-by-blow,
+   including the two rejected fixes (CPU-only Tesseract, HSV color
+   pre-filter). Victory Royale (`banner_upper_center`) is not yet
+   extended to -- still next.
 7. Wire a confirmed detection to a real replay-save request through the
    already-verified trigger mechanism (§1/§4 steps 1-3).
-8. Add debounce so a persistent banner only triggers once.
+8. ~~Add debounce so a persistent banner only triggers once.~~ **Minimal
+   version done 2026-12-15**, pulled forward from its original position
+   after step 7 -- live testing showed it was needed for frame-rate
+   reasons, not just to avoid duplicate log lines. Implemented as a
+   per-region cooldown in `main.py` (using `profile.json`'s existing
+   `grouping.cooldown_seconds`), not yet the full correlation engine
+   (grouping window, deadline extension, priority supersession) that
+   `events.py`'s `correlate()` stub still describes -- that's still a
+   Phase 2 item (§5 step 3) once more than one event type is live
+   simultaneously.
 9. Confirm an actual output file appears from GSR, and benchmark CPU/latency
    against spec §14's targets (<3% FPS hit, <500 ms recognition latency,
    <5% CPU, <300 MB memory).

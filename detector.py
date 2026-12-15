@@ -5,19 +5,24 @@ OCR-only keyword matching works for Fortnite on this machine, with no
 template images at all). Template matching is kept as an optional cheap
 pre-filter, not a prerequisite.
 
-Status: profile loading below mirrors clipmaker/clipmaker/config.py (a
-proven pattern) and can be used as-is. OCR matching itself is not yet
-implemented -- see plan.md §4 step 6.
+Status: profile loading mirrors clipmaker/clipmaker/config.py (a proven
+pattern). detect_in_frame (plan.md §4 step 6) is now implemented, ported
+from clipmaker/clipmaker/detector.py's ocr_all_regions/detect_in_sample
+split -- one OCR pass per frame over the regions actually referenced by an
+enabled event (plus any 'secondary' regions, which are diagnostic-only and
+never produce a hit), then keyword matching against that single pass.
 """
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 from events import DetectionHit
+from ocr import OcrEngine
 
 PROFILES_DIR = Path(__file__).resolve().parent / "profiles"
 
@@ -39,12 +44,31 @@ class BoxPct:
 
 
 @dataclass(frozen=True)
+class PreFilter:
+    """Cheap OpenCV template-match gate in front of a region's OCR call.
+
+    Added 2026-12-15: a continuous per-sample EasyOCR call visibly
+    stuttered the game even at 1fps -- each call needs ~200ms of GPU time
+    regardless of how often it runs, which is long enough on its own to be
+    perceptible. This gates OCR behind a near-free (<1ms, CPU-only)
+    template match against a fixed-position HUD element (e.g. the
+    elimination banner's skull icon) within the region's own crop, so the
+    expensive call only fires when a banner is actually plausibly present.
+    """
+
+    template: np.ndarray
+    bbox_pct: BoxPct  # relative to the region's own crop, not the full frame
+    threshold: float
+
+
+@dataclass(frozen=True)
 class Region:
     name: str
     box_pct: BoxPct
     upscale: float = 1.0
     preprocess: tuple[str, ...] = ()
     role: str = "primary"
+    pre_filter: PreFilter | None = None
 
 
 @dataclass(frozen=True)
@@ -83,8 +107,23 @@ class GameProfile:
         raise KeyError(f"Unknown region {name!r} in profile {self.game!r}")
 
 
+def _load_pre_filter(profile_dir: Path, data: dict | None) -> "PreFilter | None":
+    if data is None:
+        return None
+    template_path = profile_dir / data["template"]
+    template = cv2.imread(str(template_path))
+    if template is None:
+        raise ValueError(f"Could not load pre_filter template image: {template_path}")
+    return PreFilter(
+        template=template,
+        bbox_pct=BoxPct(**data["bbox_pct"]),
+        threshold=data.get("threshold", 0.5),
+    )
+
+
 def load_profile(path: str | Path) -> GameProfile:
-    data = json.loads(Path(path).read_text())
+    path = Path(path)
+    data = json.loads(path.read_text())
 
     regions = tuple(
         Region(
@@ -93,6 +132,7 @@ def load_profile(path: str | Path) -> GameProfile:
             upscale=r.get("upscale", 1.0),
             preprocess=tuple(r.get("preprocess", ())),
             role=r.get("role", "primary"),
+            pre_filter=_load_pre_filter(path.parent, r.get("pre_filter")),
         )
         for r in data["regions"]
     )
@@ -128,11 +168,145 @@ def load_profile(path: str | Path) -> GameProfile:
     )
 
 
-def detect_in_frame(image: np.ndarray, profile: GameProfile) -> list[DetectionHit]:
-    """Run OCR/template matching for each enabled event against its regions.
+def restrict_to_events(profile: GameProfile, event_ids: tuple[str, ...]) -> GameProfile:
+    """Return a copy of profile with only the given events kept.
 
-    TODO (plan.md §4 step 6): implement OCR matching against the ported
-    banner_upper_center/banner_lower_center regions, reusing the EasyOCR
-    approach proven in clipmaker/clipmaker/ocr.py.
+    Lets a caller (e.g. main.py's --only-events) cut OCR cost down to
+    exactly the regions those events need for a focused test run --
+    plan.md §4 step 5's "eliminations before Victory Royale" testing order
+    is exactly this kind of narrowing -- without editing the profile file.
     """
-    raise NotImplementedError("detection not yet implemented -- see plan.md Phase 1")
+    wanted = set(event_ids)
+    events = tuple(e for e in profile.events if e.id in wanted)
+    missing = wanted - {e.id for e in events}
+    if missing:
+        raise ValueError(f"Unknown event id(s) {missing} in profile {profile.game!r}")
+    return replace(profile, events=events)
+
+
+def _crop_region(image: np.ndarray, region: Region) -> np.ndarray:
+    h, w = image.shape[:2]
+    x0, y0, x1, y1 = region.box_pct.to_pixels(w, h)
+    return image[y0:y1, x0:x1]
+
+
+def _passes_pre_filter(crop: np.ndarray, region: Region) -> bool:
+    """True if region's OCR call should run for this frame.
+
+    Fails OPEN (returns True) on any sizing problem -- e.g. the configured
+    bbox no longer fits the crop because of a resolution change -- rather
+    than silently going blind to every event using this region. The gate
+    is a performance optimisation, not a correctness requirement; letting
+    OCR run unnecessarily is the safe failure mode, missing a real event
+    is not.
+    """
+    pre_filter = region.pre_filter
+    if pre_filter is None:
+        return True
+    h, w = crop.shape[:2]
+    x0, y0, x1, y1 = pre_filter.bbox_pct.to_pixels(w, h)
+    patch = crop[y0:y1, x0:x1]
+    if (
+        patch.size == 0
+        or patch.shape[0] < pre_filter.template.shape[0]
+        or patch.shape[1] < pre_filter.template.shape[1]
+    ):
+        return True
+    result = cv2.matchTemplate(patch, pre_filter.template, cv2.TM_CCOEFF_NORMED)
+    return bool(result.max() >= pre_filter.threshold)
+
+
+def ocr_all_regions(
+    image: np.ndarray,
+    profile: GameProfile,
+    ocr: OcrEngine,
+    include_secondary: bool = False,
+    suppress: frozenset[str] = frozenset(),
+) -> dict[str, list[tuple[str, float]]]:
+    """Run OCR once per region this frame actually needs.
+
+    "Needs" = referenced by an enabled event's `regions`, plus -- only when
+    `include_secondary` is set -- regions flagged `role: "secondary"` in the
+    profile (diagnostic-only regions like `killfeed`, which can never
+    produce a hit in detect_in_frame; worth the extra OCR cost during a
+    --verbose tuning session, not during a plain detect-only run where
+    nothing is reading them). Regions that are neither get skipped
+    entirely either way (e.g. `elimination_toast`, documented as
+    superseded/unreliable).
+
+    A region with a `pre_filter` configured additionally gets a cheap
+    template-match gate before OCR runs at all -- see PreFilter's
+    docstring for why this exists.
+
+    `suppress` names regions to skip entirely regardless of the gate --
+    a caller-maintained cooldown (plan.md §4 step 8's debounce, pulled
+    forward from a later step): live testing showed a real banner stays
+    on screen for ~1s, long enough for ~5 back-to-back frames at 5fps to
+    each independently pass the gate and run a full OCR call, stacking
+    into one multi-second GPU burst and a visible frame-rate drop right
+    at the kill moment. Once a region produces a hit, the caller should
+    suppress it for profile.grouping.cooldown_seconds so that one real
+    event costs one OCR call, not five.
+    """
+    needed = {name for e in profile.events if e.enabled for name in e.regions}
+    if include_secondary:
+        needed |= {r.name for r in profile.regions if r.role == "secondary"}
+
+    region_texts: dict[str, list[tuple[str, float]]] = {}
+    for region in profile.regions:
+        if region.name not in needed:
+            continue
+        if region.name in suppress:
+            region_texts[region.name] = []
+            continue
+        crop = _crop_region(image, region)
+        if not _passes_pre_filter(crop, region):
+            region_texts[region.name] = []
+            continue
+        region_texts[region.name] = ocr.read_region(crop, region.preprocess, region.upscale)
+    return region_texts
+
+
+def hits_from_region_texts(
+    region_texts: dict[str, list[tuple[str, float]]],
+    profile: GameProfile,
+    time_monotonic: float,
+) -> list[DetectionHit]:
+    """Match each enabled event's keywords against an already-OCR'd pass.
+
+    Split out from detect_in_frame so a caller that also wants the raw
+    region text (e.g. a --verbose tuning dump) can reuse one OCR pass for
+    both, instead of paying for OCR twice per frame.
+    """
+    hits: list[DetectionHit] = []
+    for event in profile.events:
+        if not event.enabled:
+            continue
+        for region_name in event.regions:
+            for text, confidence in region_texts.get(region_name, ()):
+                if confidence < event.confidence_threshold:
+                    continue
+                upper = text.upper()
+                if any(kw.upper() in upper for kw in event.keywords_any):
+                    hits.append(
+                        DetectionHit(
+                            event_id=event.id,
+                            label=event.label,
+                            confidence=confidence,
+                            time_monotonic=time_monotonic,
+                            region=region_name,
+                            priority=event.priority,
+                        )
+                    )
+    return hits
+
+
+def detect_in_frame(
+    image: np.ndarray, profile: GameProfile, ocr: OcrEngine, time_monotonic: float
+) -> list[DetectionHit]:
+    """Convenience wrapper: one OCR pass over the needed regions, then
+    keyword matching. See ocr_all_regions/hits_from_region_texts above if
+    the raw per-region OCR text is also needed (avoids a second OCR pass).
+    """
+    region_texts = ocr_all_regions(image, profile, ocr)
+    return hits_from_region_texts(region_texts, profile, time_monotonic)

@@ -5,6 +5,66 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- `ocr.py`: EasyOCR wrapper, ported from `clipmaker/clipmaker/ocr.py`.
+- `detector.py`'s `detect_in_frame`/`ocr_all_regions`/`hits_from_region_texts`
+  (plan.md §4 step 6) implemented -- one OCR pass per frame over the
+  regions an enabled event actually needs, then keyword/confidence
+  matching. `restrict_to_events` lets a caller (e.g. `main.py
+  --only-events`) narrow a run to specific events without editing the
+  profile file.
+- `main.py`'s detect-only mode is wired up end-to-end: `capture.py` ->
+  `detector.py`, logging hits in the spec's illustrative
+  `[HH:MM:SS] <Label> detected  Confidence: NN%` format. Live triggering
+  (plan.md §4 step 7) still refuses to run (`--detect-only` is required)
+  until `trigger.py` is wired in.
+- **Live-verified against a real Fortnite Blitz match on 2026-12-15**,
+  including the problems found and fixed along the way:
+  - Confirmed `elimination_banner`'s OCR text ("ELIMINATIONI" -- EasyOCR
+    reads the banner's "!" as "I", still matches the "ELIMINATION"
+    keyword substring) and found the `elimination` event's inherited
+    `confidence_threshold: 0.90` was miscalibrated -- real confidences on
+    all 3 ground-truth samples (0.72/0.83/0.89) were all below it, so
+    *none* would ever have fired. Lowered to 0.6.
+  - **Found and fixed a real GPU-contention bug**: running EasyOCR on the
+    GPU continuously (one call per sample) stuttered Fortnite badly enough
+    to trip its hang-watchdog once and visibly tank frame rate at any
+    polling rate tested (down to 1fps) -- each OCR call needs ~200ms of
+    GPU time regardless of frequency, long enough on its own to stall the
+    game's rendering on the same GPU. Root-caused via `rocm-smi`/`nvtop`
+    (GPU pegged near 100%, our process's CPU% spiking in lockstep).
+  - Tried and rejected two fixes before landing on the real one: CPU-only
+    Tesseract OCR (missed/split the banner text on 2 of 3 real samples --
+    not reliable enough on this stylised font) and a plain HSV
+    color-based pre-filter (terrain color isn't reliably separable from
+    the banner's colors across samples).
+  - **Landed fix**: `Region.pre_filter` (new `PreFilter` dataclass,
+    `detector._passes_pre_filter`) -- a near-free OpenCV `matchTemplate`
+    gate against the banner's fixed-position skull icon
+    (`profiles/fortnite/templates/elimination_skull.png`), so the
+    expensive OCR call only runs when a banner is actually plausibly on
+    screen. Validated clean separation across all 6 ground-truth samples
+    (scores 0.69-1.00 positive vs. -0.27-(-0.14) negative). One early
+    version of this had `bbox_pct` sized to exactly match the template,
+    which intermittently produced a 1px-undersized crop depending on
+    float rounding and silently fell through to the fail-open path on 2 of
+    3 negative samples during validation -- fixed by padding the search
+    bbox ~6px beyond the template's own size so `matchTemplate` has room
+    to slide.
+  - Even with the gate, a real banner stays on screen for ~1s -- long
+    enough for ~5 back-to-back 5fps frames to each independently pass the
+    gate and run a full OCR call, stacking into a multi-second GPU burst
+    and a visible frame-rate drop right at the kill moment. Added a
+    cooldown suppression (`ocr_all_regions`'s `suppress` param, tracked in
+    `main.py`) using the profile's existing `grouping.cooldown_seconds`
+    (2.0s) so one real kill costs one OCR call, not five -- this is
+    effectively plan.md §4 step 8's debounce, pulled forward because it
+    turned out to be a performance requirement, not just a dedup nicety.
+  - End state: detection matched real kill count in a live match (~8
+    clusters observed, user confirmed they matched), and frame-rate impact
+    is down to "a tiny stutter" on the kill moment itself, from an
+    earlier full application hang.
+
 ### Fixed
 - `capture.py`'s `X11FrameSource` no longer hardcodes `monitor_index=1` as
   a guess at the right monitor. It now auto-resolves against GSR's own

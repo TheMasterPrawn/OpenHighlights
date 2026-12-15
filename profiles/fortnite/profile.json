@@ -44,7 +44,13 @@
       "box_pct": {"x0": 0.42, "y0": 0.68, "x1": 0.62, "y1": 0.82},
       "upscale": 2.0,
       "preprocess": ["grayscale", "clahe"],
-      "_source": "measured from 2 live-captured frames on 2026-12-14 (dedicated 'ELIMINATION!' + victim-name banner with skull icon, lower-center-right). Position confirmed STABLE across both samples (one with a simultaneous 'BLITZ LEVEL UP' banner, one without) -- this is the reliable region for the elimination event, unlike elimination_toast above."
+      "pre_filter": {
+        "template": "templates/elimination_skull.png",
+        "bbox_pct": {"x0": 0.3828, "y0": 0.4378, "x1": 0.4668, "y1": 0.6667},
+        "threshold": 0.5
+      },
+      "_source": "measured from 2 live-captured frames on 2026-12-14 (dedicated 'ELIMINATION!' + victim-name banner with skull icon, lower-center-right). Position confirmed STABLE across both samples (one with a simultaneous 'BLITZ LEVEL UP' banner, one without) -- this is the reliable region for the elimination event, unlike elimination_toast above.",
+      "_pre_filter_note": "Added 2026-12-15 after live testing showed continuous EasyOCR GPU calls (one per sample) visibly stuttered the game, even at 1fps -- each call needs ~200ms of GPU time regardless of frequency, and that's long enough to be perceptible on its own. This gates the expensive OCR call behind a near-free OpenCV template match on the banner's fixed-position skull icon (cropped from the 19-17-13 ground-truth sample), so OCR only runs when a banner is actually plausibly on screen. Validated against all 6 ground-truth samples (3 banner-present, 3 banner-absent): clean separation, scores 0.685-1.000 on positives vs -0.270-(-0.136) on negatives, threshold 0.5 has wide margin both ways. A plain HSV color-based pre-filter was tried first and rejected -- terrain color varies enough between samples that it wasn't reliably separable (one empty frame scored a higher 'banner-like' percentage than a real banner frame). bbox_pct is padded ~6px beyond the template's own extracted size on each side (not an exact fit) so matchTemplate has room to slide and int() pixel-rounding can't shrink the patch below the template size -- an exact-fit bbox_pct intermittently produced a 1px-undersized patch depending on rounding, which silently fell through this code's fail-open path and let OCR run unfiltered on 2 of the 3 negative samples during validation."
     }
   ],
   "events": [
@@ -55,11 +61,12 @@
       "keywords_any": ["ELIMINATION"],
       "regions": ["elimination_banner"],
       "templates": [],
-      "confidence_threshold": 0.90,
+      "confidence_threshold": 0.6,
       "pre_event_seconds": 15,
       "post_event_seconds": 5,
       "priority": 10,
-      "_note": "Region/keyword corrected through 4 live-captured frames on 2026-12-14, in two rounds: first found the right-side XP toast ('+<xp> ELIMINATION'), then found its position isn't fixed (shifts when other notifications overlap) and found the real reliable signal instead -- a dedicated 'ELIMINATION!' + victim-name banner with a skull icon, confirmed at a stable position across samples. Also confirmed: the ambient killfeed's own kill-credit verb varies by weapon ('added <victim> to the tally' for Knock Tally Shotgun vs 'eliminated'/'trampled'/'notched' from other players' other weapons) -- not usable as a keyword. 'ELIMINATION' (matches the banner's 'ELIMINATION!' via substring) was consistent across all samples regardless of weapon. Note: killfeed verbs like 'added to the tally' may just be this chapter/season's flavor text (user's observation) rather than purely weapon-specific -- doesn't change anything here since this event keys off the dedicated banner, not killfeed text, so it shouldn't be affected either way."
+      "_note": "Region/keyword corrected through 4 live-captured frames on 2026-12-14, in two rounds: first found the right-side XP toast ('+<xp> ELIMINATION'), then found its position isn't fixed (shifts when other notifications overlap) and found the real reliable signal instead -- a dedicated 'ELIMINATION!' + victim-name banner with a skull icon, confirmed at a stable position across samples. Also confirmed: the ambient killfeed's own kill-credit verb varies by weapon ('added <victim> to the tally' for Knock Tally Shotgun vs 'eliminated'/'trampled'/'notched' from other players' other weapons) -- not usable as a keyword. 'ELIMINATION' (matches the banner's 'ELIMINATION!' via substring) was consistent across all samples regardless of weapon. Note: killfeed verbs like 'added to the tally' may just be this chapter/season's flavor text (user's observation) rather than purely weapon-specific -- doesn't change anything here since this event keys off the dedicated banner, not killfeed text, so it shouldn't be affected either way.",
+      "_confidence_note": "Lowered from the ported 0.90 default on 2026-12-15 -- running EasyOCR's actual readtext() against all 3 ground-truth banner screenshots gave confidences of 0.72, 0.83, and 0.89 (text read as 'ELIMINATIONI', the trailing '!' misread as 'I' but still matching the 'ELIMINATION' keyword substring). All three were BELOW the old 0.90 threshold -- every one of the confirmed real elimination samples would have been silently discarded. 0.6 keeps meaningful margin below the lowest observed real value while still rejecting near-zero-confidence noise."
     },
     {
       "id": "double_elimination",
